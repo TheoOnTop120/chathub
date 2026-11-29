@@ -7,4 +7,6 @@ export interface Conversation {
   lastMessageAt: string;
   unreadCount: number;
   online?: boolean;
+  pinned?: boolean;
+  archived?: boolean;
 }

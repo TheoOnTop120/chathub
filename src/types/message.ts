@@ -6,4 +6,5 @@ export interface Message {
   text: string;
   sentAt: string;
   direction: MessageDirection;
+  replyTo?: string;
 }
