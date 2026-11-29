@@ -10,8 +10,6 @@ export interface ToastItem {
   duration: number;
 }
 
-
-
 export // ToastContext imported from ../../contexts/ToastContext
 
 function ToastProvider({ children }: { children: React.ReactNode }) {
