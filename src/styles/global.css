@@ -430,3 +430,16 @@ nav a:active,
   font-size: 0.82rem;
   border-radius: 9px;
 }
+
+.nav-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--bad);
+  color: #fff;
+  font: 600 0.68rem/1 var(--font-sans);
+  margin-left: 4px;
+}
