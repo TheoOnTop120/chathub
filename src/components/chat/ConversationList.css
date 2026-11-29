@@ -90,3 +90,28 @@
   font-size: 0.85rem;
   color: var(--text-3);
 }
+.conv-list__archived {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+.conv-list__archived-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font: 600 0.78rem/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.conv-list__archived-toggle:hover {
+  color: var(--text-2);
+  background: var(--hover);
+}
+.conv-list__archived-caret {
+  font-size: 0.9rem;
+}

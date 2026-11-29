@@ -72,3 +72,79 @@
   font: 600 0.72rem/1 var(--font-sans);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
 }
+.conv-item-wrap {
+  position: relative;
+}
+.conv-item-wrap--pinned {
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+.conv-item {
+  padding-right: 44px;
+}
+.conv-item__pin {
+  margin-right: 4px;
+  font-size: 0.8rem;
+}
+.conv-item__more {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+  opacity: 0;
+  transition:
+    opacity var(--t-fast) ease,
+    background var(--t-fast) ease,
+    color var(--t-fast) ease;
+}
+.conv-item-wrap:hover .conv-item__more,
+.conv-item__more:focus-visible {
+  opacity: 1;
+}
+.conv-item__more:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.conv-menu {
+  position: absolute;
+  right: 8px;
+  top: calc(100% - 8px);
+  z-index: 20;
+  min-width: 180px;
+  padding: 6px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  display: grid;
+  gap: 2px;
+  animation: rise 180ms var(--ease) both;
+}
+.conv-menu__item {
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: 500 0.85rem/1 var(--font-sans);
+  cursor: pointer;
+  transition: background var(--t-fast) ease;
+}
+.conv-menu__item:hover {
+  background: var(--hover);
+}
+.conv-menu__item--danger {
+  color: var(--bad);
+}
+.conv-menu__item--danger:hover {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+}

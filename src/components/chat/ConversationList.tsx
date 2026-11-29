@@ -1,23 +1,56 @@
 import { useMemo, useState } from "react";
 import { IconSearch } from "../ui/Icon";
 import { ConversationItem } from "./ConversationItem";
-import "./ConversationList.css";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import type { Conversation } from "../../types/conversation";
 
 interface ConversationListProps {
   conversations: Conversation[];
   activeId: string | null;
   onSelect: (id: string) => void;
+  onTogglePin: (id: string) => void;
+  onToggleArchive: (id: string) => void;
+  onToggleRead: (id: string) => void;
+  onDelete: (id: string) => void;
 }
 
-export function ConversationList({ conversations, activeId, onSelect }: ConversationListProps) {
+export function ConversationList({
+  conversations,
+  activeId,
+  onSelect,
+  onTogglePin,
+  onToggleArchive,
+  onToggleRead,
+  onDelete,
+}: ConversationListProps) {
   const [query, setQuery] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
 
-  const filtered = useMemo(() => {
+  const activeList = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return conversations;
-    return conversations.filter((c) => c.name.toLowerCase().includes(q));
+    const base = conversations.filter((c) => !c.archived);
+    const sorted = [...base].sort((a, b) => {
+      if (a.pinned && !b.pinned) return -1;
+      if (!a.pinned && b.pinned) return 1;
+      return 0;
+    });
+    if (!q) return sorted;
+    return sorted.filter(
+      (c) => c.name.toLowerCase().includes(q) || c.lastMessage.toLowerCase().includes(q),
+    );
   }, [conversations, query]);
+
+  const archivedList = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const base = conversations.filter((c) => c.archived);
+    if (!q) return base;
+    return base.filter(
+      (c) => c.name.toLowerCase().includes(q) || c.lastMessage.toLowerCase().includes(q),
+    );
+  }, [conversations, query]);
+
+  const deleteConv = conversations.find((c) => c.id === deleteTarget);
 
   return (
     <aside className="conv-list" aria-label="Liste des conversations">
@@ -38,50 +71,73 @@ export function ConversationList({ conversations, activeId, onSelect }: Conversa
       <div className="conv-list__items" role="list">
         {conversations.length === 0 ? (
           <div className="conv-list__empty-state">
-            <span className="conv-list__empty-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                width="32"
-                height="32"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              >
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
-            </span>
             <p className="conv-list__empty-title">Aucune conversation</p>
             <p className="conv-list__empty-text">Vos discussions apparaîtront ici.</p>
           </div>
-        ) : filtered.length === 0 ? (
+        ) : activeList.length === 0 && archivedList.length === 0 ? (
           <div className="conv-list__empty-state">
-            <span className="conv-list__empty-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                width="32"
-                height="32"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-            </span>
             <p className="conv-list__empty-title">Aucun résultat</p>
             <p className="conv-list__empty-text">Essayez un autre nom.</p>
           </div>
         ) : (
-          filtered.map((c) => (
-            <ConversationItem
-              key={c.id}
-              conversation={c}
-              active={c.id === activeId}
-              onSelect={onSelect}
-            />
-          ))
+          <>
+            {activeList.map((c) => (
+              <ConversationItem
+                key={c.id}
+                conversation={c}
+                active={c.id === activeId}
+                onSelect={onSelect}
+                onTogglePin={onTogglePin}
+                onToggleArchive={onToggleArchive}
+                onToggleRead={onToggleRead}
+                onDelete={setDeleteTarget}
+              />
+            ))}
+
+            {archivedList.length > 0 && (
+              <div className="conv-list__archived">
+                <button
+                  type="button"
+                  className="conv-list__archived-toggle"
+                  onClick={() => setShowArchived((v) => !v)}
+                  aria-expanded={showArchived}
+                >
+                  <span>Archivées ({archivedList.length})</span>
+                  <span className="conv-list__archived-caret">{showArchived ? "▾" : "▸"}</span>
+                </button>
+                {showArchived && (
+                  <div className="conv-list__archived-items">
+                    {archivedList.map((c) => (
+                      <ConversationItem
+                        key={c.id}
+                        conversation={c}
+                        active={c.id === activeId}
+                        onSelect={onSelect}
+                        onTogglePin={onTogglePin}
+                        onToggleArchive={onToggleArchive}
+                        onToggleRead={onToggleRead}
+                        onDelete={setDeleteTarget}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Supprimer la conversation"
+        message={`Supprimer « ${deleteConv?.name ?? ""} » et tous ses messages ? Cette action est irréversible.`}
+        confirmLabel="Supprimer"
+        onConfirm={() => {
+          if (deleteTarget) onDelete(deleteTarget);
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </aside>
   );
 }
