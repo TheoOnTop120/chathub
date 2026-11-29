@@ -7,4 +7,5 @@ export interface Message {
   sentAt: string;
   direction: MessageDirection;
   replyTo?: string;
+  reactions?: string[];
 }

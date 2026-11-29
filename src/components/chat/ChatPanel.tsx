@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Avatar } from "../ui/Avatar";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { MessageBubble } from "./MessageBubble";
@@ -12,6 +12,8 @@ interface ChatPanelProps {
   messages: Message[];
   onSend: (text: string, replyTo?: string) => void;
   onDeleteMessage: (id: string) => void;
+  onEditMessage: (id: string, text: string) => void;
+  onReactMessage: (id: string, emoji: string) => void;
   showToast: (opts: { type?: ToastType; message: string; duration?: number }) => void;
   onBack?: () => void;
   showBack?: boolean;
@@ -32,6 +34,8 @@ export function ChatPanel({
   messages,
   onSend,
   onDeleteMessage,
+  onEditMessage,
+  onReactMessage,
   showToast,
   onBack,
   showBack,
@@ -39,6 +43,15 @@ export function ChatPanel({
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [typing, setTyping] = useState(false);
+
+  useEffect(() => {
+    if (!conversation) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTyping(true);
+    const t = window.setTimeout(() => setTyping(false), 1600);
+    return () => window.clearTimeout(t);
+  }, [conversation]);
 
   if (!conversation) {
     return (
@@ -135,28 +148,39 @@ export function ChatPanel({
       </header>
 
       <div className="chat-panel__messages" role="log" aria-live="polite" aria-label="Messages">
-        {items.length === 0 ? (
+        {items.length === 0 && !typing ? (
           <div className="chat-empty chat-empty--inline">
             <p>Aucun message pour le moment.</p>
             <span className="chat-empty__hint">Envoyez le premier message ci-dessous.</span>
           </div>
         ) : (
-          items.map((item) =>
-            item.type === "day" ? (
-              <div key={item.key} className="day-sep" role="separator">
-                <span>{item.label}</span>
+          <>
+            {items.map((item) =>
+              item.type === "day" ? (
+                <div key={item.key} className="day-sep" role="separator">
+                  <span>{item.label}</span>
+                </div>
+              ) : (
+                <MessageBubble
+                  key={item.message.id}
+                  message={item.message}
+                  messages={messages}
+                  onReply={setReplyTo}
+                  onDelete={setDeleteTarget}
+                  onCopy={handleCopy}
+                  onEdit={onEditMessage}
+                  onReact={onReactMessage}
+                />
+              ),
+            )}
+            {typing && (
+              <div className="chat-typing" aria-label="En train d'écrire">
+                <span />
+                <span />
+                <span />
               </div>
-            ) : (
-              <MessageBubble
-                key={item.message.id}
-                message={item.message}
-                messages={messages}
-                onReply={setReplyTo}
-                onDelete={setDeleteTarget}
-                onCopy={handleCopy}
-              />
-            ),
-          )
+            )}
+          </>
         )}
       </div>
 

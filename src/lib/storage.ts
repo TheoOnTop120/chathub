@@ -58,7 +58,10 @@ function validateMessage(raw: unknown): Message | null {
   const sentAt = typeof raw.sentAt === "string" ? raw.sentAt : new Date().toISOString();
   const direction = raw.direction === "in" || raw.direction === "out" ? raw.direction : "in";
   const replyTo = typeof raw.replyTo === "string" ? raw.replyTo : undefined;
-  return { id, conversationId, text, sentAt, direction, replyTo };
+  const reactions = Array.isArray(raw.reactions)
+    ? raw.reactions.filter((r): r is string => typeof r === "string")
+    : undefined;
+  return { id, conversationId, text, sentAt, direction, replyTo, reactions };
 }
 
 function validateProfile(raw: unknown): UserProfile {

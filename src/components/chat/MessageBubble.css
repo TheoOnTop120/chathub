@@ -89,3 +89,80 @@
 .msg-menu__item--danger:hover {
   background: color-mix(in srgb, var(--bad) 12%, transparent);
 }
+
+.chat-bubble__reactions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.reaction-chip {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-3);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition:
+    background var(--t-fast) ease,
+    transform var(--t-fast) var(--ease);
+}
+.reaction-chip:hover {
+  background: var(--hover);
+  transform: scale(1.05);
+}
+.msg-menu__reactions {
+  display: flex;
+  gap: 4px;
+  padding: 4px 6px 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.msg-menu__emoji {
+  border: 0;
+  background: transparent;
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+  transition:
+    background var(--t-fast) ease,
+    transform var(--t-fast) var(--ease);
+}
+.msg-menu__emoji:hover {
+  background: var(--hover);
+  transform: scale(1.1);
+}
+
+.msg-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.msg-edit input {
+  flex: 1 1 auto;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--text);
+  font: 400 0.9rem/1 var(--font-sans);
+}
+.msg-edit input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.msg-edit__btn {
+  border: 0;
+  background: var(--surface-3);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font: 600 0.8rem/1 var(--font-sans);
+}
+.msg-edit__btn:hover {
+  background: var(--hover);
+}
