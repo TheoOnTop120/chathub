@@ -59,3 +59,34 @@
   font-size: 0.9rem;
   text-align: center;
 }
+.conv-list__empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-3);
+  animation: rise 420ms var(--ease) both;
+}
+.conv-list__empty-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 4px;
+  border-radius: 16px;
+  color: var(--text-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.conv-list__empty-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.conv-list__empty-text {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-3);
+}

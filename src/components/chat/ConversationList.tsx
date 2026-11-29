@@ -36,8 +36,41 @@ export function ConversationList({ conversations, activeId, onSelect }: Conversa
         />
       </div>
       <div className="conv-list__items" role="list">
-        {filtered.length === 0 ? (
-          <p className="conv-list__empty">Aucune conversation trouvée.</p>
+        {conversations.length === 0 ? (
+          <div className="conv-list__empty-state">
+            <span className="conv-list__empty-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                width="32"
+                height="32"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              >
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+            </span>
+            <p className="conv-list__empty-title">Aucune conversation</p>
+            <p className="conv-list__empty-text">Vos discussions apparaîtront ici.</p>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="conv-list__empty-state">
+            <span className="conv-list__empty-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                width="32"
+                height="32"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+            </span>
+            <p className="conv-list__empty-title">Aucun résultat</p>
+            <p className="conv-list__empty-text">Essayez un autre nom.</p>
+          </div>
         ) : (
           filtered.map((c) => (
             <ConversationItem
