@@ -4,6 +4,7 @@ import type { ThemePreference } from "../../hooks/useTheme";
 import { Toggle } from "../ui/Toggle";
 import { IconUser } from "../ui/Icon";
 import { APP_VERSION } from "../../data/profile";
+import { clearStoredState } from "../../lib/storage";
 import "./SettingsPage.css";
 
 import type { AppPreferences } from "../../types/preferences";
@@ -244,6 +245,16 @@ export function SettingsPage({
               </p>
             </div>
           </div>
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => {
+              clearStoredState();
+              window.location.reload();
+            }}
+          >
+            Réinitialiser les données de démonstration
+          </button>
         </section>
       </div>
     </section>
