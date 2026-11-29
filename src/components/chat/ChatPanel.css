@@ -73,6 +73,36 @@
 .chat-bubble time {
   font: 500 0.68rem/1 var(--font-mono);
   color: var(--text-3);
+  display: block;
+  text-align: right;
+}
+.day-sep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  color: var(--text-3);
+  font: 500 0.72rem/1 var(--font-mono);
+  text-transform: capitalize;
+}
+.day-sep::before,
+.day-sep::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line);
+}
+.day-sep span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.chat-empty--inline {
+  padding: 24px 16px;
+}
+.chat-empty--inline p {
+  margin: 0;
 }
 .chat-bubble--out {
   align-self: flex-end;

@@ -150,6 +150,7 @@ html.theme-anim *::after {
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
+  overflow-x: hidden;
 }
 .app__main {
   flex: 1 1 auto;
