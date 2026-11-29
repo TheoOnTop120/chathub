@@ -1,0 +1,91 @@
+.chat-bubble__reply {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 40%, transparent);
+  border: 1px solid var(--line);
+}
+.chat-bubble__reply-bar {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  flex: none;
+}
+.chat-bubble__reply-text {
+  font-size: 0.8rem;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.chat-bubble__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.chat-bubble__foot time {
+  font: 500 0.68rem/1 var(--font-mono);
+  color: var(--text-3);
+}
+.chat-bubble__more {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 2px;
+  border-radius: 4px;
+  opacity: 0;
+  transition:
+    opacity var(--t-fast) ease,
+    background var(--t-fast) ease;
+}
+.chat-bubble:hover .chat-bubble__more,
+.chat-bubble__more:focus-visible {
+  opacity: 1;
+}
+.chat-bubble__more:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.msg-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 150px;
+  padding: 6px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  display: grid;
+  gap: 2px;
+  animation: rise 180ms var(--ease) both;
+}
+.msg-menu__item {
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: 500 0.85rem/1 var(--font-sans);
+  cursor: pointer;
+  transition: background var(--t-fast) ease;
+}
+.msg-menu__item:hover {
+  background: var(--hover);
+}
+.msg-menu__item--danger {
+  color: var(--bad);
+}
+.msg-menu__item--danger:hover {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+}

@@ -1,13 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { Avatar } from "../ui/Avatar";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { MessageBubble } from "./MessageBubble";
 import type { Conversation } from "../../types/conversation";
 import type { Message } from "../../types/message";
+import type { ToastType } from "../../contexts/ToastContext";
 import "./ChatPanel.css";
 
 interface ChatPanelProps {
   conversation: Conversation | null;
   messages: Message[];
-  onSend: (text: string) => void;
+  onSend: (text: string, replyTo?: string) => void;
+  onDeleteMessage: (id: string) => void;
+  showToast: (opts: { type?: ToastType; message: string; duration?: number }) => void;
   onBack?: () => void;
   showBack?: boolean;
 }
@@ -22,12 +27,18 @@ function dayLabel(iso: string): string {
   return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 }
 
-function timeLabel(iso: string): string {
-  return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-}
-
-export function ChatPanel({ conversation, messages, onSend, onBack, showBack }: ChatPanelProps) {
+export function ChatPanel({
+  conversation,
+  messages,
+  onSend,
+  onDeleteMessage,
+  showToast,
+  onBack,
+  showBack,
+}: ChatPanelProps) {
   const [draft, setDraft] = useState("");
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   if (!conversation) {
     return (
@@ -57,11 +68,11 @@ export function ChatPanel({ conversation, messages, onSend, onBack, showBack }: 
     e.preventDefault();
     const text = draft.trim();
     if (!text) return;
-    onSend(text);
+    onSend(text, replyTo?.id);
     setDraft("");
+    setReplyTo(null);
   };
 
-  // Build render list with day separators.
   const items: Array<
     { type: "day"; label: string; key: string } | { type: "msg"; message: Message }
   > = [];
@@ -74,6 +85,15 @@ export function ChatPanel({ conversation, messages, onSend, onBack, showBack }: 
     }
     items.push({ type: "msg", message: m });
   }
+
+  const handleCopy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast({ type: "success", message: "Message copié." });
+    } catch {
+      showToast({ type: "error", message: "Impossible de copier le message." });
+    }
+  };
 
   return (
     <section className="chat-panel" aria-label={`Conversation avec ${conversation.name}`}>
@@ -127,17 +147,36 @@ export function ChatPanel({ conversation, messages, onSend, onBack, showBack }: 
                 <span>{item.label}</span>
               </div>
             ) : (
-              <div
+              <MessageBubble
                 key={item.message.id}
-                className={`chat-bubble chat-bubble--${item.message.direction}`}
-              >
-                <p>{item.message.text}</p>
-                <time dateTime={item.message.sentAt}>{timeLabel(item.message.sentAt)}</time>
-              </div>
+                message={item.message}
+                messages={messages}
+                onReply={setReplyTo}
+                onDelete={setDeleteTarget}
+                onCopy={handleCopy}
+              />
             ),
           )
         )}
       </div>
+
+      {replyTo && (
+        <div className="chat-reply-preview">
+          <span className="chat-reply-preview__bar" aria-hidden="true" />
+          <div className="chat-reply-preview__body">
+            <span className="chat-reply-preview__label">Réponse à</span>
+            <span className="chat-reply-preview__text">{replyTo.text}</span>
+          </div>
+          <button
+            type="button"
+            className="chat-reply-preview__close"
+            onClick={() => setReplyTo(null)}
+            aria-label="Annuler la réponse"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <form className="chat-panel__composer" onSubmit={handleSubmit}>
         <input
@@ -153,6 +192,18 @@ export function ChatPanel({ conversation, messages, onSend, onBack, showBack }: 
           Envoyer
         </button>
       </form>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Supprimer le message"
+        message="Supprimer ce message ? Cette action est irréversible."
+        confirmLabel="Supprimer"
+        onConfirm={() => {
+          if (deleteTarget) onDeleteMessage(deleteTarget);
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </section>
   );
 }
