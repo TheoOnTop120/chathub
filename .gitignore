@@ -25,3 +25,7 @@ dist-ssr
 
 # PWA dev
 dev-dist/
+
+# Test results
+test-results/
+playwright-report/
