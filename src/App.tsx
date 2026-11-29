@@ -29,7 +29,7 @@ export default function App() {
   const [view, setView] = useState<AppView>("chat");
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
-  const activeMessages = activeId ? messages[activeId] ?? [] : [];
+  const activeMessages = activeId ? (messages[activeId] ?? []) : [];
 
   const handleSelect = (id: string) => {
     setActiveId(id);
@@ -69,7 +69,12 @@ export default function App() {
 
   return (
     <div className={appClass}>
-      <Header theme={resolved} onToggleTheme={toggle} currentView={view} onNavigate={handleNavigate} />
+      <Header
+        theme={resolved}
+        onToggleTheme={toggle}
+        currentView={view}
+        onNavigate={handleNavigate}
+      />
       <main className="app__main">
         {view === "chat" && (
           <>
