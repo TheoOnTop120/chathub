@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { Avatar } from "../ui/Avatar";
 import type { UserProfile, AvailabilityStatus } from "../../types/profile";
-import { defaultProfile } from "../../data/profile";
 import "./ProfilePage.css";
 
 const STATUS_OPTIONS: { value: AvailabilityStatus; label: string }[] = [
@@ -19,14 +18,15 @@ const STATUS_COLOR: Record<AvailabilityStatus, string> = {
 };
 
 interface ProfilePageProps {
+  profile: UserProfile;
+  onUpdate: (profile: UserProfile) => void;
   onBack?: () => void;
   showBack?: boolean;
 }
 
-export function ProfilePage({ onBack, showBack }: ProfilePageProps) {
-  const [profile, setProfile] = useState<UserProfile>(defaultProfile);
+export function ProfilePage({ profile, onUpdate, onBack, showBack }: ProfilePageProps) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<UserProfile>(defaultProfile);
+  const [draft, setDraft] = useState<UserProfile>(profile);
   const [errors, setErrors] = useState<{ displayName?: string; username?: string; bio?: string }>(
     {},
   );
@@ -56,7 +56,7 @@ export function ProfilePage({ onBack, showBack }: ProfilePageProps) {
 
   const saveEdit = () => {
     if (!validate()) return;
-    setProfile({
+    onUpdate({
       ...draft,
       displayName: draft.displayName.trim(),
       username: draft.username.trim(),

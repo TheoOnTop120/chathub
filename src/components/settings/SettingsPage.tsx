@@ -6,27 +6,36 @@ import { IconUser } from "../ui/Icon";
 import { APP_VERSION } from "../../data/profile";
 import "./SettingsPage.css";
 
+import type { AppPreferences } from "../../types/preferences";
+
 interface SettingsPageProps {
+  preferences: AppPreferences;
+  onPreferencesChange: (prefs: AppPreferences) => void;
   onBack?: () => void;
   showBack?: boolean;
   onEditProfile?: () => void;
 }
 
-export function SettingsPage({ onBack, showBack, onEditProfile }: SettingsPageProps) {
+export function SettingsPage({
+  preferences,
+  onPreferencesChange,
+  onBack,
+  showBack,
+  onEditProfile,
+}: SettingsPageProps) {
   const { preference, setTheme } = useTheme();
 
-  const [visual, setVisual] = useState({
-    compact: false,
-    animations: true,
-    showPreviews: true,
-  });
+  const visual = preferences.ui;
+  const notifications = preferences.notifications;
 
-  const [notifications, setNotifications] = useState({
-    messages: true,
-    groups: true,
-    sounds: false,
-    previews: true,
-  });
+  const setVisual = (next: Partial<AppPreferences["ui"]>) =>
+    onPreferencesChange({ ...preferences, ui: { ...preferences.ui, ...next } });
+
+  const setNotifications = (next: Partial<AppPreferences["notifications"]>) =>
+    onPreferencesChange({
+      ...preferences,
+      notifications: { ...preferences.notifications, ...next },
+    });
 
   const [privacy, setPrivacy] = useState({
     showOnline: true,
@@ -92,19 +101,19 @@ export function SettingsPage({ onBack, showBack, onEditProfile }: SettingsPagePr
               label="Mode compact"
               description="Réduit les espacements pour afficher plus de conversations."
               checked={visual.compact}
-              onChange={(v) => setVisual((s) => ({ ...s, compact: v }))}
+              onChange={(v) => setVisual({ compact: v })}
             />
             <Toggle
               label="Animations"
               description="Active les transitions et animations de l'interface."
               checked={visual.animations}
-              onChange={(v) => setVisual((s) => ({ ...s, animations: v }))}
+              onChange={(v) => setVisual({ animations: v })}
             />
             <Toggle
               label="Aperçus de messages"
               description="Affiche le dernier message dans la liste des conversations."
               checked={visual.showPreviews}
-              onChange={(v) => setVisual((s) => ({ ...s, showPreviews: v }))}
+              onChange={(v) => setVisual({ showPreviews: v })}
             />
           </div>
         </section>
@@ -150,25 +159,25 @@ export function SettingsPage({ onBack, showBack, onEditProfile }: SettingsPagePr
               label="Messages"
               description="Notifier les nouveaux messages."
               checked={notifications.messages}
-              onChange={(v) => setNotifications((s) => ({ ...s, messages: v }))}
+              onChange={(v) => setNotifications({ messages: v })}
             />
             <Toggle
               label="Groupes"
               description="Notifier l'activité des groupes."
               checked={notifications.groups}
-              onChange={(v) => setNotifications((s) => ({ ...s, groups: v }))}
+              onChange={(v) => setNotifications({ groups: v })}
             />
             <Toggle
               label="Sons"
               description="Jouer un son à la réception."
               checked={notifications.sounds}
-              onChange={(v) => setNotifications((s) => ({ ...s, sounds: v }))}
+              onChange={(v) => setNotifications({ sounds: v })}
             />
             <Toggle
               label="Aperçus"
               description="Afficher le contenu du message dans la notification."
               checked={notifications.previews}
-              onChange={(v) => setNotifications((s) => ({ ...s, previews: v }))}
+              onChange={(v) => setNotifications({ previews: v })}
             />
           </div>
         </section>
