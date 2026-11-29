@@ -1,8 +1,8 @@
 import { IconMoon, IconSun } from "./Icon";
-import type { Theme } from "../../hooks/useTheme";
+import type { ResolvedTheme } from "../../hooks/useTheme";
 
 interface ThemeToggleProps {
-  theme: Theme;
+  theme: ResolvedTheme;
   onToggle: () => void;
 }
 
