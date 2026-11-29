@@ -1,26 +1,29 @@
-import { IconMessage, IconSettings, IconUser } from "../ui/Icon";
+import { NavLink } from "react-router-dom";
+import { useContext } from "react";
+import {
+  IconMessage,
+  IconUsers,
+  IconUsersGroup,
+  IconBell,
+  IconUser,
+  IconSettings,
+} from "../ui/Icon";
 import { ThemeToggle } from "../ui/ThemeToggle";
+import { AppContext } from "../../contexts/AppContext";
 import type { ResolvedTheme } from "../../hooks/useTheme";
-
-export type AppView = "chat" | "profile" | "settings";
 
 interface HeaderProps {
   theme: ResolvedTheme;
   onToggleTheme: () => void;
-  currentView: AppView;
-  onNavigate: (view: AppView) => void;
 }
 
-export function Header({ theme, onToggleTheme, currentView, onNavigate }: HeaderProps) {
+export function Header({ theme, onToggleTheme }: HeaderProps) {
+  const ctx = useContext(AppContext);
+  const unread = ctx?.notifications.filter((n) => !n.read).length ?? 0;
   return (
     <header className="top">
       <div className="wrap">
-        <button
-          type="button"
-          className="brand"
-          onClick={() => onNavigate("chat")}
-          aria-label="ChatHub"
-        >
+        <NavLink to="/" className="brand" aria-label="ChatHub">
           <span className="logo" aria-hidden="true">
             <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
               <defs>
@@ -35,37 +38,58 @@ export function Header({ theme, onToggleTheme, currentView, onNavigate }: Header
             </svg>
           </span>
           <span>ChatHub</span>
-        </button>
+        </NavLink>
 
         <div className="top-actions">
           <nav aria-label="Navigation principale">
-            <button
-              type="button"
-              className={`nav-button${currentView === "chat" ? " nav-button--active" : ""}`}
-              onClick={() => onNavigate("chat")}
-              aria-current={currentView === "chat" ? "page" : undefined}
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
             >
               <IconMessage size={16} />
               <span>Discussions</span>
-            </button>
-            <button
-              type="button"
-              className={`nav-button${currentView === "profile" ? " nav-button--active" : ""}`}
-              onClick={() => onNavigate("profile")}
-              aria-current={currentView === "profile" ? "page" : undefined}
+            </NavLink>
+            <NavLink
+              to="/contacts"
+              className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
+            >
+              <IconUsers size={16} />
+              <span className="opt">Contacts</span>
+            </NavLink>
+            <NavLink
+              to="/groupes"
+              className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
+            >
+              <IconUsersGroup size={16} />
+              <span className="opt">Groupes</span>
+            </NavLink>
+            <NavLink
+              to="/notifications"
+              className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
+            >
+              <IconBell size={16} />
+              <span className="opt">Notifications</span>
+              {unread > 0 && (
+                <span className="nav-badge" aria-label={`${unread} notifications non lues`}>
+                  {unread}
+                </span>
+              )}
+            </NavLink>
+            <NavLink
+              to="/profil"
+              className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
             >
               <IconUser size={16} />
               <span className="opt">Profil</span>
-            </button>
-            <button
-              type="button"
-              className={`nav-button${currentView === "settings" ? " nav-button--active" : ""}`}
-              onClick={() => onNavigate("settings")}
-              aria-current={currentView === "settings" ? "page" : undefined}
+            </NavLink>
+            <NavLink
+              to="/parametres"
+              className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
             >
               <IconSettings size={16} />
               <span className="opt">Paramètres</span>
-            </button>
+            </NavLink>
           </nav>
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         </div>
