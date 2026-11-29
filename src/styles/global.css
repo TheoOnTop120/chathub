@@ -144,6 +144,177 @@ html.theme-anim *::after {
   background-clip: content-box;
 }
 
+/* ---------- En-tête & navigation ---------- */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+.top::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+  border-bottom: 1px solid var(--line);
+}
+.top .wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  height: var(--header-h);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  font-weight: 650;
+  font-size: 1.02rem;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+.brand:hover {
+  color: var(--text);
+}
+.logo {
+  display: block;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 6px 20px -8px var(--accent-glow);
+  transition:
+    box-shadow var(--t-med) ease,
+    transform var(--t-med) var(--ease);
+}
+.logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.brand:hover .logo {
+  transform: rotate(-4deg) scale(1.04);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 8px 26px -6px var(--accent-glow);
+}
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+nav a,
+.nav-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  font: 500 0.875rem/1 var(--font-sans);
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--t-fast) ease,
+    color var(--t-fast) ease,
+    transform var(--t-fast) var(--ease);
+}
+nav a .ico,
+.nav-button .ico {
+  width: 16px;
+  height: 16px;
+  opacity: 0.75;
+  transition:
+    opacity var(--t-fast) ease,
+    color var(--t-fast) ease;
+}
+nav a:hover,
+.nav-button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+nav a:hover .ico,
+.nav-button:hover .ico {
+  opacity: 1;
+}
+nav a[aria-current="page"],
+.nav-button[aria-current="page"] {
+  color: var(--text);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+nav a[aria-current="page"] .ico,
+.nav-button[aria-current="page"] .ico {
+  color: var(--accent-text);
+  opacity: 1;
+}
+nav a:active,
+.nav-button:active {
+  transform: scale(0.97);
+}
+.opt {
+}
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    color var(--t-fast) ease,
+    border-color var(--t-fast) ease,
+    background var(--t-fast) ease,
+    transform var(--t-fast) var(--ease);
+}
+.theme-toggle .ico {
+  width: 18px;
+  height: 18px;
+  transition: transform 380ms var(--ease);
+}
+.theme-toggle:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: var(--hover);
+}
+.theme-toggle:hover .ico {
+  transform: rotate(18deg);
+}
+.theme-toggle:active {
+  transform: scale(0.94);
+}
+[data-theme="light"] .theme-toggle .i-sun {
+  display: none;
+}
+:root:not([data-theme="light"]) .theme-toggle .i-moon {
+  display: none;
+}
+
 /* ---------- Mise en page applicative ---------- */
 .app {
   display: flex;
@@ -168,6 +339,13 @@ html.theme-anim *::after {
 }
 .app__pane--chat {
   background: var(--bg);
+}
+.app__pane--full {
+  grid-column: 1 / -1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ---------- Tablette / mobile ---------- */
