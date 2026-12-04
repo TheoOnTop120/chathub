@@ -14,7 +14,8 @@ export function ChatPage() {
   const activeMessages = ctx.activeId ? (ctx.messages[ctx.activeId] ?? []) : [];
 
   return (
-    <>
+    <div className={`app${mobileShowChat ? " has-conversation" : ""}`}>
+      <h1 className="sr-only">Discussions</h1>
       <div className="app__pane app__pane--list">
         <ConversationList
           conversations={ctx.conversations}
@@ -39,6 +40,6 @@ export function ChatPage() {
           showBack={mobileShowChat}
         />
       </div>
-    </>
+    </div>
   );
 }

@@ -2,8 +2,10 @@ import type { Conversation } from "../types/conversation";
 import type { Message } from "../types/message";
 import type { UserProfile } from "../types/profile";
 import type { AppPreferences } from "../types/preferences";
+import type { AppNotification } from "../types/notification";
 import { defaultProfile } from "../data/profile";
 import { defaultPreferences } from "../data/preferences";
+import { demoNotifications } from "../data/notifications";
 
 export const STORAGE_KEY = "chathub-state";
 export const STORAGE_VERSION = 1;
@@ -14,6 +16,7 @@ export interface StoredState {
   messages: Record<string, Message[]>;
   profile: UserProfile;
   preferences: AppPreferences;
+  notifications: AppNotification[];
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -104,6 +107,31 @@ function validatePreferences(raw: unknown): AppPreferences {
   };
 }
 
+function validateNotification(raw: unknown): AppNotification | null {
+  if (!isObject(raw)) return null;
+  const id = raw.id;
+  const title = raw.title;
+  const body = raw.body;
+  if (typeof id !== "string" || !id) return null;
+  if (
+    raw.type !== "message" &&
+    raw.type !== "mention" &&
+    raw.type !== "invite" &&
+    raw.type !== "system"
+  ) {
+    return null;
+  }
+  return {
+    id,
+    type: raw.type,
+    title: typeof title === "string" ? title : "Notification",
+    body: typeof body === "string" ? body : "",
+    read: typeof raw.read === "boolean" ? raw.read : false,
+    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
+    conversationId: typeof raw.conversationId === "string" ? raw.conversationId : undefined,
+  };
+}
+
 function migrate(raw: unknown): StoredState | null {
   if (!isObject(raw)) return null;
   // Version 0 (no version field) -> treat as v1 if shape matches.
@@ -121,12 +149,18 @@ function migrate(raw: unknown): StoredState | null {
     const validated = value.map(validateMessage).filter((m): m is Message => m !== null);
     messages[key] = validated;
   }
+  const notifications = Array.isArray(raw.notifications)
+    ? raw.notifications
+        .map(validateNotification)
+        .filter((n): n is AppNotification => n !== null)
+    : [...demoNotifications];
   return {
     version: STORAGE_VERSION,
     conversations,
     messages,
     profile: validateProfile(raw.profile),
     preferences: validatePreferences(raw.preferences),
+    notifications,
   };
 }
 

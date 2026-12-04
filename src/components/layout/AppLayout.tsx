@@ -8,12 +8,16 @@ import { initialMessages } from "../../data/messages";
 import { defaultProfile } from "../../data/profile";
 import { defaultPreferences } from "../../data/preferences";
 import { demoNotifications } from "../../data/notifications";
-import { loadStoredState, saveStoredState } from "../../lib/storage";
+import {
+  loadStoredState,
+  saveStoredState,
+  STORAGE_VERSION,
+  type StoredState,
+} from "../../lib/storage";
 import type { Conversation } from "../../types/conversation";
 import type { Message } from "../../types/message";
 import type { UserProfile } from "../../types/profile";
 import type { AppPreferences } from "../../types/preferences";
-import type { AppNotification } from "../../types/notification";
 import { AppContext } from "../../contexts/AppContext";
 import type { AppContextValue } from "../../contexts/AppContext";
 import "../../styles/global.css";
@@ -22,35 +26,52 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-function formatTime(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+function makeId(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-const initialState = loadStoredState();
+function createInitialState(): StoredState {
+  return (
+    loadStoredState() ?? {
+      version: STORAGE_VERSION,
+      conversations: initialConversations,
+      messages: initialMessages,
+      profile: defaultProfile,
+      preferences: defaultPreferences,
+      notifications: demoNotifications,
+    }
+  );
+}
 
 export function AppLayout() {
   const { resolved, toggle } = useTheme();
   const { showToast } = useToast();
 
-  const [conversations, setConversations] = useState<Conversation[]>(
-    initialState?.conversations?.length ? initialState.conversations : initialConversations,
-  );
-  const [messages, setMessages] = useState<Record<string, Message[]>>(
-    initialState?.messages ?? initialMessages,
-  );
-  const [profile, setProfile] = useState<UserProfile>(initialState?.profile ?? defaultProfile);
-  const [preferences, setPreferences] = useState<AppPreferences>(
-    initialState?.preferences ?? defaultPreferences,
-  );
-  const [notifications, setNotifications] = useState<AppNotification[]>(demoNotifications);
+  const [initial] = useState(createInitialState);
+  const [conversations, setConversations] = useState<Conversation[]>(initial.conversations);
+  const [messages, setMessages] = useState<Record<string, Message[]>>(initial.messages);
+  const [profile, setProfile] = useState<UserProfile>(initial.profile);
+  const [preferences, setPreferences] = useState<AppPreferences>(initial.preferences);
+  const [notifications, setNotifications] = useState(initial.notifications);
 
-  const [activeId, setActiveId] = useState<string | null>(initialConversations[0]?.id ?? null);
+  const [activeId, setActiveId] = useState<string | null>(
+    initial.conversations.find((c) => !c.archived)?.id ?? initial.conversations[0]?.id ?? null,
+  );
   const [mobileShowChat, setMobileShowChat] = useState(false);
 
   useEffect(() => {
-    saveStoredState({ version: 1, conversations, messages, profile, preferences });
-  }, [conversations, messages, profile, preferences]);
+    saveStoredState({ version: STORAGE_VERSION, conversations, messages, profile, preferences, notifications });
+  }, [conversations, messages, profile, preferences, notifications]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.compact = String(preferences.ui.compact);
+    root.dataset.animations = String(preferences.ui.animations);
+    root.dataset.previews = String(preferences.ui.showPreviews);
+  }, [preferences]);
 
   const handleSelect = (id: string) => {
     setActiveId(id);
@@ -62,7 +83,7 @@ export function AppLayout() {
     if (!activeId) return;
     const sentAt = nowIso();
     const message: Message = {
-      id: `${activeId}-${Date.now()}`,
+      id: makeId("msg"),
       conversationId: activeId,
       text,
       sentAt,
@@ -76,7 +97,7 @@ export function AppLayout() {
     setConversations((prev) =>
       prev.map((c) =>
         c.id === activeId
-          ? { ...c, lastMessage: text, lastMessageAt: formatTime(sentAt), unreadCount: 0 }
+          ? { ...c, lastMessage: text, lastMessageAt: sentAt, unreadCount: 0 }
           : c,
       ),
     );
@@ -88,10 +109,15 @@ export function AppLayout() {
   };
 
   const handleToggleArchive = (id: string) => {
+    const conversation = conversations.find((c) => c.id === id);
+    const nextArchived = !conversation?.archived;
     setConversations((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, archived: !c.archived } : c)),
+      prev.map((c) => (c.id === id ? { ...c, archived: nextArchived } : c)),
     );
-    showToast({ type: "info", message: "Conversation archivée." });
+    showToast({
+      type: "info",
+      message: nextArchived ? "Conversation archivée." : "Conversation restaurée.",
+    });
   };
 
   const handleToggleRead = (id: string) => {
@@ -107,16 +133,34 @@ export function AppLayout() {
       delete copy[id];
       return copy;
     });
-    if (activeId === id) setActiveId(null);
+    setNotifications((prev) => prev.filter((n) => n.conversationId !== id));
+    if (activeId === id) {
+      const remaining = conversations.filter((c) => c.id !== id && !c.archived);
+      setActiveId(remaining[0]?.id ?? null);
+      setMobileShowChat(false);
+    }
     showToast({ type: "success", message: "Conversation supprimée." });
   };
 
   const handleDeleteMessage = (id: string) => {
     if (!activeId) return;
+    const remaining = (messages[activeId] ?? []).filter((m) => m.id !== id);
     setMessages((prev) => ({
       ...prev,
-      [activeId]: (prev[activeId] ?? []).filter((m) => m.id !== id),
+      [activeId]: remaining.map((m) => (m.replyTo === id ? { ...m, replyTo: undefined } : m)),
     }));
+    const last = remaining[remaining.length - 1];
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === activeId
+          ? {
+              ...c,
+              lastMessage: last?.text ?? "",
+              lastMessageAt: last?.sentAt ?? "",
+            }
+          : c,
+      ),
+    );
     showToast({ type: "success", message: "Message supprimé." });
   };
 
@@ -126,6 +170,14 @@ export function AppLayout() {
       ...prev,
       [activeId]: (prev[activeId] ?? []).map((m) => (m.id === id ? { ...m, text } : m)),
     }));
+    const list = messages[activeId] ?? [];
+    if (list[list.length - 1]?.id === id) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === activeId ? { ...c, lastMessage: text, lastMessageAt: nowIso() } : c,
+        ),
+      );
+    }
     showToast({ type: "success", message: "Message modifié." });
   };
 
@@ -185,7 +237,7 @@ export function AppLayout() {
   return (
     <AppContext.Provider value={value}>
       <Header theme={resolved} onToggleTheme={toggle} />
-      <main className="app__main">
+      <main className="app__main" id="main-content">
         <Outlet context={{ mobileShowChat }} />
       </main>
     </AppContext.Provider>
