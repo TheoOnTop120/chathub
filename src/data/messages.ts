@@ -1,6 +1,12 @@
 import type { Message } from "../types/message";
 
-const today = "2026-11-29";
+/** Horodatage ISO relatif à aujourd'hui, pour que les démos restent fraîches. */
+function at(daysAgo: number, hour: number, minute: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  date.setHours(hour, minute, 0, 0);
+  return date.toISOString();
+}
 
 export const initialMessages: Record<string, Message[]> = {
   "1": [
@@ -8,28 +14,28 @@ export const initialMessages: Record<string, Message[]> = {
       id: "1-1",
       conversationId: "1",
       text: "Salut ! Tu es dispo ce soir ?",
-      sentAt: `${today}T17:12:00`,
+      sentAt: at(0, 17, 12),
       direction: "in",
     },
     {
       id: "1-2",
       conversationId: "1",
       text: "Oui, après 18h sans problème.",
-      sentAt: `${today}T17:14:00`,
+      sentAt: at(0, 17, 14),
       direction: "out",
     },
     {
       id: "1-3",
       conversationId: "1",
       text: "Parfait, on se retrouve à 18h alors.",
-      sentAt: `${today}T18:20:00`,
+      sentAt: at(0, 18, 20),
       direction: "in",
     },
     {
       id: "1-4",
       conversationId: "1",
       text: "On se retrouve à 18h ?",
-      sentAt: `${today}T18:24:00`,
+      sentAt: at(0, 18, 24),
       direction: "in",
     },
   ],
@@ -38,21 +44,21 @@ export const initialMessages: Record<string, Message[]> = {
       id: "2-1",
       conversationId: "2",
       text: "La démo est prête pour demain.",
-      sentAt: `${today}T16:40:00`,
+      sentAt: at(0, 16, 40),
       direction: "out",
     },
     {
       id: "2-2",
       conversationId: "2",
       text: "Super, je regarde ça.",
-      sentAt: `${today}T17:02:00`,
+      sentAt: at(0, 17, 2),
       direction: "in",
     },
     {
       id: "2-3",
       conversationId: "2",
       text: "Théo: la démo est prête.",
-      sentAt: `${today}T17:51:00`,
+      sentAt: at(0, 17, 51),
       direction: "in",
     },
   ],
@@ -61,14 +67,14 @@ export const initialMessages: Record<string, Message[]> = {
       id: "3-1",
       conversationId: "3",
       text: "Je t'envoie le fichier demandé.",
-      sentAt: `${today}T15:55:00`,
+      sentAt: at(0, 15, 55),
       direction: "out",
     },
     {
       id: "3-2",
       conversationId: "3",
       text: "Merci pour le fichier !",
-      sentAt: `${today}T16:03:00`,
+      sentAt: at(0, 16, 3),
       direction: "in",
     },
   ],
@@ -77,14 +83,14 @@ export const initialMessages: Record<string, Message[]> = {
       id: "4-1",
       conversationId: "4",
       text: "Votre demande a été prise en compte.",
-      sentAt: "2026-11-28T10:10:00",
+      sentAt: at(1, 10, 10),
       direction: "in",
     },
     {
       id: "4-2",
       conversationId: "4",
       text: "Votre demande a été traitée.",
-      sentAt: "2026-11-28T14:32:00",
+      sentAt: at(1, 14, 32),
       direction: "in",
     },
   ],
@@ -93,14 +99,14 @@ export const initialMessages: Record<string, Message[]> = {
       id: "5-1",
       conversationId: "5",
       text: "Tu as vu la photo ?",
-      sentAt: "2026-11-28T19:05:00",
+      sentAt: at(1, 19, 5),
       direction: "in",
     },
     {
       id: "5-2",
       conversationId: "5",
       text: "Oui, très belle !",
-      sentAt: "2026-11-28T19:07:00",
+      sentAt: at(1, 19, 7),
       direction: "out",
     },
   ],
@@ -109,7 +115,7 @@ export const initialMessages: Record<string, Message[]> = {
       id: "6-1",
       conversationId: "6",
       text: "À dimanche pour le repas.",
-      sentAt: "2026-11-24T12:00:00",
+      sentAt: at(5, 12, 0),
       direction: "in",
     },
   ],

@@ -1,5 +1,12 @@
 import type { AppNotification } from "../types/notification";
 
+function at(daysAgo: number, hour: number, minute: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  date.setHours(hour, minute, 0, 0);
+  return date.toISOString();
+}
+
 export const demoNotifications: AppNotification[] = [
   {
     id: "n1",
@@ -7,7 +14,7 @@ export const demoNotifications: AppNotification[] = [
     title: "Nouveau message",
     body: "Alice Martin : On se retrouve à 18h ?",
     read: false,
-    createdAt: "2026-11-29T18:24:00",
+    createdAt: at(0, 18, 24),
     conversationId: "1",
   },
   {
@@ -16,7 +23,7 @@ export const demoNotifications: AppNotification[] = [
     title: "Mention",
     body: "Marc vous a mentionné dans Bureau — Équipe.",
     read: false,
-    createdAt: "2026-11-29T17:51:00",
+    createdAt: at(0, 17, 51),
     conversationId: "2",
   },
   {
@@ -25,7 +32,7 @@ export const demoNotifications: AppNotification[] = [
     title: "Invitation au groupe",
     body: "Vous avez été invité au groupe Famille.",
     read: true,
-    createdAt: "2026-11-28T09:00:00",
+    createdAt: at(1, 9, 0),
   },
   {
     id: "n4",
@@ -33,6 +40,6 @@ export const demoNotifications: AppNotification[] = [
     title: "Mise à jour",
     body: "ChatHub a été mis à jour.",
     read: true,
-    createdAt: "2026-11-27T12:00:00",
+    createdAt: at(2, 12, 0),
   },
 ];

@@ -1,5 +1,13 @@
 import type { Conversation } from "../types/conversation";
 
+/** Même base temporelle que les messages de démonstration. */
+function at(daysAgo: number, hour: number, minute: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  date.setHours(hour, minute, 0, 0);
+  return date.toISOString();
+}
+
 export const conversations: Conversation[] = [
   {
     id: "1",
@@ -7,7 +15,7 @@ export const conversations: Conversation[] = [
     avatarColor: "#38e0c9",
     initials: "AM",
     lastMessage: "On se retrouve à 18h ?",
-    lastMessageAt: "18:24",
+    lastMessageAt: at(0, 18, 24),
     unreadCount: 2,
     online: true,
   },
@@ -17,7 +25,7 @@ export const conversations: Conversation[] = [
     avatarColor: "#8da2ff",
     initials: "BE",
     lastMessage: "Théo: la démo est prête.",
-    lastMessageAt: "17:51",
+    lastMessageAt: at(0, 17, 51),
     unreadCount: 0,
   },
   {
@@ -26,7 +34,7 @@ export const conversations: Conversation[] = [
     avatarColor: "#fbbf24",
     initials: "MD",
     lastMessage: "Merci pour le fichier !",
-    lastMessageAt: "16:03",
+    lastMessageAt: at(0, 16, 3),
     unreadCount: 0,
   },
   {
@@ -35,7 +43,7 @@ export const conversations: Conversation[] = [
     avatarColor: "#4ade80",
     initials: "SC",
     lastMessage: "Votre demande a été traitée.",
-    lastMessageAt: "Hier",
+    lastMessageAt: at(1, 14, 32),
     unreadCount: 1,
   },
   {
@@ -43,8 +51,8 @@ export const conversations: Conversation[] = [
     name: "Julie",
     avatarColor: "#ff6b72",
     initials: "JU",
-    lastMessage: "Photo envoyée",
-    lastMessageAt: "Hier",
+    lastMessage: "Oui, très belle !",
+    lastMessageAt: at(1, 19, 7),
     unreadCount: 0,
   },
   {
@@ -52,8 +60,8 @@ export const conversations: Conversation[] = [
     name: "Famille",
     avatarColor: "#8da2ff",
     initials: "FA",
-    lastMessage: "Papa: à dimanche !",
-    lastMessageAt: "Lun.",
+    lastMessage: "À dimanche pour le repas.",
+    lastMessageAt: at(5, 12, 0),
     unreadCount: 0,
   },
 ];
