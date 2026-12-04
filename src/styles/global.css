@@ -160,17 +160,27 @@ html.theme-anim *::after {
   backdrop-filter: blur(16px) saturate(1.3);
   border-bottom: 1px solid var(--line);
 }
-.top .wrap {
+/* Conteneur borné : le header ne peut plus déborder, quelle que soit la largeur. */
+.wrap {
+  width: min(100%, 1200px);
+  margin-inline: auto;
+  padding-inline: 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
+  min-width: 0;
+}
+.top .wrap {
   height: var(--header-h);
 }
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 11px;
+  min-height: 44px;
+  flex: none;
+  min-width: 0;
   font-weight: 650;
   font-size: 1.02rem;
   letter-spacing: -0.02em;
@@ -211,6 +221,8 @@ html.theme-anim *::after {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 nav {
   display: flex;
@@ -220,14 +232,26 @@ nav {
   border: 1px solid var(--line);
   border-radius: 13px;
   background: color-mix(in srgb, var(--surface) 70%, transparent);
+  /* La navigation se réduit et défile au lieu de pousser le header hors écran. */
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+nav::-webkit-scrollbar {
+  display: none;
 }
 nav a,
 .nav-button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 13px;
+  position: relative;
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 12px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -275,12 +299,16 @@ nav a:active,
   transform: scale(0.97);
 }
 .opt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .theme-toggle {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  flex: none;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 70%, transparent);
@@ -315,20 +343,31 @@ nav a:active,
   display: none;
 }
 
-/* ---------- Mise en page applicative ---------- */
-.app {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  min-height: 100dvh;
-  overflow-x: hidden;
-}
+/* ---------- Mise en page applicative ----------
+   Le header reste hors de .app ; .app enveloppe le contenu de ChatPage
+   (les autres pages sont des enfants directs de .app__main). */
 .app__main {
   flex: 1 1 auto;
+  height: calc(100vh - var(--header-h));
+  height: calc(100dvh - var(--header-h));
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(260px, 360px) 1fr;
   overflow: hidden;
+}
+.app {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(260px, 360px) 1fr;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+/* Une page seule occupe toute la largeur, avec ou sans wrapper .app. */
+.app__main > :not(.app):not(.app__pane),
+.app > :not(.app__pane) {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 .app__pane {
   min-height: 0;
@@ -348,15 +387,61 @@ nav a:active,
   flex-direction: column;
 }
 
+/* ---------- Tablette : navigation compacte (icônes seules) ---------- */
+@media (max-width: 1024px) {
+  .wrap {
+    gap: 12px;
+  }
+  /* Libellés masqués : les liens gardent leur aria-label. */
+  .nav-button > span:not(.nav-badge) {
+    display: none;
+  }
+  .nav-button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  nav .ico {
+    width: 20px;
+    height: 20px;
+    opacity: 1;
+  }
+  .nav-badge {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    margin: 0;
+  }
+}
+
 /* ---------- Tablette / mobile ---------- */
 @media (max-width: 760px) {
-  .app__main {
+  .wrap {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+  .brand {
+    gap: 8px;
+  }
+  .brand > span:not(.logo) {
+    display: none;
+  }
+  .top-actions {
+    flex: 1 1 auto;
+    gap: 6px;
+  }
+  nav {
+    flex: 1 1 auto;
+  }
+  .app__main,
+  .app {
     grid-template-columns: 1fr;
   }
   .app__pane--list {
     border-right: 0;
   }
-  /* Sur mobile, on affiche soit la liste soit la conversation */
+  /* Sur mobile, on affiche soit la liste soit la conversation. */
   .app__pane--chat {
     display: none;
   }
@@ -365,6 +450,7 @@ nav a:active,
   }
   .app.has-conversation .app__pane--chat {
     display: flex;
+    flex-direction: column;
   }
 }
 
@@ -375,7 +461,7 @@ nav a:active,
   align-items: center;
   justify-content: center;
   gap: 9px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 18px;
   border: 1px solid transparent;
   border-radius: var(--r-md);
@@ -424,13 +510,29 @@ nav a:active,
   filter: none;
   box-shadow: none;
 }
+/* Alias utilisé par le bouton « Annuler » du profil. */
+.btn--ghost {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--line-strong);
+  box-shadow: none;
+}
+.btn--ghost:hover {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text) 28%, transparent);
+  filter: none;
+  box-shadow: none;
+}
 .btn.sm {
-  min-height: 34px;
+  min-height: 44px;
   padding: 0 13px;
   font-size: 0.82rem;
   border-radius: 9px;
 }
 
+/* Texte sombre sur le rouge clair du thème sombre (6,5:1) ;
+   texte blanc sur le rouge plus soutenu du thème clair (4,8:1). */
 .nav-badge {
   display: inline-grid;
   place-items: center;
@@ -439,7 +541,85 @@ nav a:active,
   padding: 0 4px;
   border-radius: 999px;
   background: var(--bad);
-  color: #fff;
+  color: var(--accent-ink);
   font: 600 0.68rem/1 var(--font-sans);
   margin-left: 4px;
+}
+[data-theme="light"] .nav-badge {
+  color: #fff;
+}
+
+/* ---------- Lien d'évitement ---------- */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 400;
+  transform: translateY(-200%);
+  padding: 10px 14px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+}
+.skip-link:focus-visible {
+  transform: none;
+}
+/* La cible du skip-link ne doit pas garder un contour après le saut ;
+   les autres éléments conservent :focus-visible ci-dessus. */
+#main-content:focus {
+  outline: none;
+}
+
+/* ---------- Préférences d'affichage ---------- */
+[data-previews="false"] .conv-item__preview {
+  display: none;
+}
+
+html[data-compact="true"] .conv-item {
+  gap: 8px;
+  padding: 7px 44px 7px 10px;
+}
+html[data-compact="true"] .conv-item--active {
+  padding-left: 9px;
+}
+html[data-compact="true"] .conv-item__body {
+  gap: 2px;
+}
+html[data-compact="true"] .conv-list__header {
+  padding: 10px 14px 4px;
+}
+html[data-compact="true"] .conv-list__search {
+  padding: 6px 10px 8px;
+}
+html[data-compact="true"] .conv-list__archived-toggle {
+  padding: 7px 12px;
+}
+html[data-compact="true"] .app__main,
+html[data-compact="true"] .app {
+  grid-template-columns: minmax(240px, 320px) 1fr;
+}
+@media (max-width: 760px) {
+  html[data-compact="true"] .app__main,
+  html[data-compact="true"] .app {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Désactivation des animations demandée dans les préférences.
+   Le contour de focus reste intact. */
+html[data-animations="false"] *,
+html[data-animations="false"] *::before,
+html[data-animations="false"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+html[data-animations="false"] :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

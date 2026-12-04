@@ -70,12 +70,12 @@ export function ConversationList({
       </div>
       <div className="conv-list__items" role="list">
         {conversations.length === 0 ? (
-          <div className="conv-list__empty-state">
+          <div className="conv-list__empty-state" role="listitem">
             <p className="conv-list__empty-title">Aucune conversation</p>
             <p className="conv-list__empty-text">Vos discussions apparaîtront ici.</p>
           </div>
         ) : activeList.length === 0 && archivedList.length === 0 ? (
-          <div className="conv-list__empty-state">
+          <div className="conv-list__empty-state" role="listitem">
             <p className="conv-list__empty-title">Aucun résultat</p>
             <p className="conv-list__empty-text">Essayez un autre nom.</p>
           </div>
@@ -95,7 +95,7 @@ export function ConversationList({
             ))}
 
             {archivedList.length > 0 && (
-              <div className="conv-list__archived">
+              <div className="conv-list__archived" role="listitem">
                 <button
                   type="button"
                   className="conv-list__archived-toggle"
@@ -106,7 +106,7 @@ export function ConversationList({
                   <span className="conv-list__archived-caret">{showArchived ? "▾" : "▸"}</span>
                 </button>
                 {showArchived && (
-                  <div className="conv-list__archived-items">
+                  <div className="conv-list__archived-items" role="list">
                     {archivedList.map((c) => (
                       <ConversationItem
                         key={c.id}

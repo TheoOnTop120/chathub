@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import "./Toast.css";
 import type { ToastType } from "../../contexts/ToastContext";
 import { ToastContext } from "../../contexts/ToastContext";
@@ -10,13 +10,20 @@ export interface ToastItem {
   duration: number;
 }
 
-export // ToastContext imported from ../../contexts/ToastContext
-
-function ToastProvider({ children }: { children: React.ReactNode }) {
+export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const timersRef = useRef<Set<number>>(new Set());
 
   const remove = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
   }, []);
 
   const showToast = useCallback(
@@ -30,7 +37,12 @@ function ToastProvider({ children }: { children: React.ReactNode }) {
       };
       setToasts((prev) => [...prev, toast]);
       if (toast.duration > 0) {
-        window.setTimeout(() => remove(id), toast.duration);
+        let timer = 0;
+        timer = window.setTimeout(() => {
+          timersRef.current.delete(timer);
+          remove(id);
+        }, toast.duration);
+        timersRef.current.add(timer);
       }
     },
     [remove],
@@ -39,9 +51,14 @@ function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="toaster" aria-live="polite" aria-atomic="false">
+      <div className="toaster">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast toast--${t.type}`} role="status">
+          <div
+            key={t.id}
+            className={`toast toast--${t.type}`}
+            role={t.type === "error" ? "alert" : "status"}
+            aria-atomic="true"
+          >
             <span className="toast__icon" aria-hidden="true">
               {t.type === "success" && "✓"}
               {t.type === "error" && "!"}

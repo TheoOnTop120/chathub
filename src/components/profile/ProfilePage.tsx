@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Avatar } from "../ui/Avatar";
+import { useDialogA11y } from "../ui/useDialogA11y";
 import type { UserProfile, AvailabilityStatus } from "../../types/profile";
 import "./ProfilePage.css";
 
@@ -42,6 +43,11 @@ export function ProfilePage({ profile, onUpdate, onBack, showBack }: ProfilePage
     setEditing(false);
     setErrors({});
   };
+
+  const { dialogRef, titleId, descriptionId } = useDialogA11y({
+    open: editing,
+    onClose: cancelEdit,
+  });
 
   const validate = (): boolean => {
     const next: typeof errors = {};
@@ -103,7 +109,7 @@ export function ProfilePage({ profile, onUpdate, onBack, showBack }: ProfilePage
             </svg>
           </button>
         )}
-        <h2 className="profile-page__title">Profil</h2>
+        <h1 className="profile-page__title">Profil</h1>
       </header>
 
       <div className="profile-card">
@@ -116,11 +122,11 @@ export function ProfilePage({ profile, onUpdate, onBack, showBack }: ProfilePage
           <span
             className="profile-card__status"
             style={{ background: STATUS_COLOR[profile.status] }}
-            aria-label={STATUS_OPTIONS.find((s) => s.value === profile.status)?.label}
+            aria-hidden="true"
           />
         </div>
         <div className="profile-card__info">
-          <h3 className="profile-card__name">{profile.displayName}</h3>
+          <h2 className="profile-card__name">{profile.displayName}</h2>
           <span className="profile-card__username">@{profile.username}</span>
           <p className="profile-card__bio">{profile.bio || "Aucune biographie."}</p>
           <span className="profile-card__status-label">
@@ -134,12 +140,20 @@ export function ProfilePage({ profile, onUpdate, onBack, showBack }: ProfilePage
 
       {editing && (
         <div
+          ref={dialogRef}
+          tabIndex={-1}
           className="profile-edit"
           role="dialog"
           aria-modal="true"
-          aria-label="Modifier le profil"
+          aria-labelledby={titleId}
+          aria-describedby={descriptionId}
         >
-          <h3 className="profile-edit__title">Modifier le profil</h3>
+          <h2 id={titleId} className="profile-edit__title">
+            Modifier le profil
+          </h2>
+          <p id={descriptionId} className="sr-only">
+            Modifiez vos informations, puis enregistrez ou annulez.
+          </p>
           <form
             className="profile-edit__form"
             onSubmit={(e) => {

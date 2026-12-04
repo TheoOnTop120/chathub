@@ -148,3 +148,10 @@
 .conv-menu__item--danger:hover {
   background: color-mix(in srgb, var(--bad) 12%, transparent);
 }
+
+/* Sur écran tactile, pas de survol possible : le bouton reste visible. */
+@media (hover: none) {
+  .conv-item__more {
+    opacity: 1;
+  }
+}

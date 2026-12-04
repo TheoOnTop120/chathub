@@ -26,6 +26,11 @@ dist-ssr
 # PWA dev
 dev-dist/
 
+# Local backend database
+data/*.sqlite
+data/*.sqlite-shm
+data/*.sqlite-wal
+
 # Test results
 test-results/
 playwright-report/

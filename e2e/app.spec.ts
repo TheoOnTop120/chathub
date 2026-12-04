@@ -1,11 +1,514 @@
-import { test, expect } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
-test("home loads chat", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("link", { name: "ChatHub" })).toBeVisible();
+/** Identifiant unique par test : évite les collisions entre projets et relances. */
+function uid(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function visit(page: Page, path: string): Promise<void> {
+  await page.goto(path);
+  await expect(page.locator("main")).toBeVisible();
+}
+
+function conversationList(page: Page): Locator {
+  return page.getByRole("complementary", { name: "Liste des conversations" });
+}
+
+/** Sur mobile, la liste est masquée quand le chat est ouvert. */
+async function ensureListVisible(page: Page): Promise<void> {
+  const back = page.getByRole("button", { name: "Retour à la liste" });
+  if (await back.isVisible()) {
+    await back.click();
+    await expect(conversationList(page)).toBeVisible();
+  }
+}
+
+async function selectConversation(page: Page, name: string): Promise<void> {
+  await ensureListVisible(page);
+  await conversationList(page)
+    .getByRole("button", { name: new RegExp(`^${escapeRegExp(name)}`) })
+    .click();
+  await expect(page.getByRole("region", { name: `Conversation avec ${name}` })).toBeVisible();
+}
+
+function bubble(page: Page, text: string): Locator {
+  return page.locator(".chat-bubble").filter({ hasText: text });
+}
+
+async function sendMessage(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Message" }).fill(text);
+  await page.getByRole("button", { name: "Envoyer" }).click();
+  await expect(bubble(page, text)).toBeVisible();
+}
+
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    )
+    .toBeLessThanOrEqual(1);
+}
+
+async function openMessageActions(page: Page, text: string): Promise<Locator> {
+  const target = bubble(page, text);
+  await target.getByRole("button", { name: "Actions du message" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  return target;
+}
+
+async function openConversationActions(page: Page, name: string): Promise<Locator> {
+  await ensureListVisible(page);
+  const item = page.locator(".conv-item-wrap").filter({ hasText: name });
+  await item.getByRole("button", { name: `Actions pour ${name}` }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  return item;
+}
+
+test.describe("navigation et structure accessible", () => {
+  const routes = [
+    { path: "/", label: "Discussions" },
+    { path: "/contacts", label: "Contacts" },
+    { path: "/groupes", label: "Groupes" },
+    { path: "/notifications", label: "Notifications" },
+    { path: "/profil", label: "Profil" },
+    { path: "/parametres", label: "Paramètres" },
+    { path: "/route-inexistante", label: "Page introuvable" },
+  ];
+
+  for (const { path, label } of routes) {
+    test(`${path} possède un h1 et un titre de page`, async ({ page }) => {
+      await visit(page, path);
+      await expect(page.locator("main h1")).toHaveCount(1);
+      const heading = (await page.locator("main h1").innerText()).trim();
+      expect(heading.toLowerCase()).toContain(label.toLowerCase().split(" ")[0]);
+      await expect.poll(() => page.title()).toContain(label);
+      await expect.poll(() => page.title()).toContain("ChatHub");
+    });
+  }
+
+  test("la route /discussions redirige vers la liste", async ({ page }) => {
+    await page.goto("/discussions");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(conversationList(page)).toBeVisible();
+  });
+
+  test("un lien d'évitement vers le contenu est présent et focusable", async ({ page }) => {
+    await visit(page, "/");
+    const skipLink = page.getByRole("link", { name: /all(?:er|ons) (?:au|à) contenu/i });
+    await expect(skipLink).toHaveCount(1);
+    await expect(skipLink).toHaveAttribute("href", /^#/);
+    await page.keyboard.press("Tab");
+    await expect(skipLink).toBeFocused();
+  });
+
+  test("la page d'accueil affiche la liste et le panneau de conversation", async ({ page }) => {
+    await visit(page, "/");
+    await expect(conversationList(page)).toBeVisible();
+    await expect(page.getByRole("region", { name: /Conversation avec/ })).toHaveCount(1);
+  });
 });
 
-test("navigation to settings", async ({ page }) => {
-  await page.goto("/parametres");
-  await expect(page.getByRole("heading", { name: "Paramètres" })).toBeVisible();
+test.describe("discussions", () => {
+  test("la recherche filtre par nom et par dernier message", async ({ page }) => {
+    await visit(page, "/");
+    const search = page.getByRole("searchbox", { name: "Rechercher une conversation" });
+    await search.fill("Marc");
+    await expect(page.locator(".conv-item", { hasText: "Marc Dubois" })).toBeVisible();
+    await expect(page.locator(".conv-item", { hasText: "Alice Martin" })).toHaveCount(0);
+
+    const token = uid("recherche");
+    await search.fill("");
+    await selectConversation(page, "Alice Martin");
+    await sendMessage(page, `Message ${token}`);
+    await ensureListVisible(page);
+    await search.fill(token);
+    await expect(page.locator(".conv-item", { hasText: "Alice Martin" })).toBeVisible();
+    await expect(page.locator(".conv-item", { hasText: "Marc Dubois" })).toHaveCount(0);
+  });
+
+  test("un message envoyé est visible et conservé après rechargement", async ({ page }) => {
+    const text = `Message E2E ${uid("envoi")}`;
+    await visit(page, "/");
+    await selectConversation(page, "Alice Martin");
+    await sendMessage(page, text);
+    await expect(bubble(page, text)).toContainText(text);
+
+    await page.reload();
+    await selectConversation(page, "Alice Martin");
+    await expect(bubble(page, text)).toBeVisible();
+  });
+
+  test("les séparateurs de jour reflètent des horodatages relatifs", async ({ page }) => {
+    await visit(page, "/");
+    await selectConversation(page, "Alice Martin");
+    await expect(page.getByRole("separator").filter({ hasText: "Aujourd'hui" })).toBeVisible();
+    await selectConversation(page, "Support ChatHub");
+    await expect(page.getByRole("separator").filter({ hasText: "Hier" })).toBeVisible();
+  });
+
+  test("réaction, réponse, édition et suppression avec confirmation", async ({ page }) => {
+    const token = uid("cycle");
+    const original = `Cycle ${token}`;
+    const edited = `Modifié ${token}`;
+    const reply = `Réponse ${token}`;
+
+    await visit(page, "/");
+    await selectConversation(page, "Alice Martin");
+    await sendMessage(page, original);
+
+    await openMessageActions(page, original);
+    const emojiButton = page.locator(".msg-menu__emoji").first();
+    expect((await emojiButton.getAttribute("aria-label"))?.trim()).toBeTruthy();
+    await emojiButton.click();
+    await expect(bubble(page, original).locator(".reaction-chip")).toHaveCount(1);
+
+    await openMessageActions(page, original);
+    await page.getByRole("menuitem", { name: "Répondre" }).click();
+    await expect(page.getByText("Réponse à")).toBeVisible();
+    await sendMessage(page, reply);
+    await expect(
+      bubble(page, reply).locator('[aria-label="Message cité"]').filter({ hasText: original }),
+    ).toBeVisible();
+
+    await openMessageActions(page, original);
+    await page.getByRole("menuitem", { name: "Modifier" }).click();
+    const editInput = page.getByRole("textbox", { name: "Modifier le message" });
+    await editInput.fill(edited);
+    await editInput.press("Enter");
+    await expect(bubble(page, edited)).toBeVisible();
+
+    await openMessageActions(page, edited);
+    await page.getByRole("menuitem", { name: "Supprimer" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Supprimer" }).click();
+    await expect(bubble(page, edited)).toHaveCount(0);
+
+    await page.reload();
+    await selectConversation(page, "Alice Martin");
+    await expect(bubble(page, edited)).toHaveCount(0);
+  });
+
+  test("le dialogue de suppression de message se ferme avec Échap et rend le focus", async ({
+    page,
+  }) => {
+    const text = `Focus message ${uid("focus")}`;
+    await visit(page, "/");
+    await selectConversation(page, "Alice Martin");
+    await sendMessage(page, text);
+
+    const trigger = bubble(page, text).getByRole("button", { name: "Actions du message" });
+    await trigger.click();
+    await page.getByRole("menuitem", { name: "Supprimer" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(bubble(page, text)).toBeVisible();
+    await expect(trigger).toBeFocused();
+  });
+
+  test("la suppression de conversation demande confirmation et Echap annule", async ({ page }) => {
+    const name = "Marc Dubois";
+    await visit(page, "/");
+    const item = page.locator(".conv-item-wrap").filter({ hasText: name });
+    const trigger = item.getByRole("button", { name: `Actions pour ${name}` });
+
+    await trigger.click();
+    await page.getByRole("menuitem", { name: "Supprimer" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(item).toBeVisible();
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    await page.getByRole("menuitem", { name: "Supprimer" }).click();
+    await dialog.getByRole("button", { name: "Supprimer" }).click();
+    await expect(item).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator(".conv-item-wrap").filter({ hasText: name })).toHaveCount(0);
+  });
+
+  test("épingler et archiver une conversation persistent après rechargement", async ({ page }) => {
+    const name = "Marc Dubois";
+    await visit(page, "/");
+    await openConversationActions(page, name);
+    await page.getByRole("menuitem", { name: "Épingler" }).click();
+    await expect(page.locator(".conv-item-wrap").filter({ hasText: name })).toHaveClass(/pinned/);
+
+    await page.reload();
+    await expect(page.locator(".conv-item-wrap").filter({ hasText: name })).toHaveClass(/pinned/);
+
+    await openConversationActions(page, name);
+    await page.getByRole("menuitem", { name: "Archiver" }).click();
+    await expect(
+      page.locator(".conv-list__items > .conv-item-wrap").filter({ hasText: name }),
+    ).toHaveCount(0);
+
+    const archivedToggle = page.getByRole("button", { name: /Archivées/ });
+    await expect(archivedToggle).toBeVisible();
+    await archivedToggle.click();
+    await expect(
+      page.locator(".conv-list__archived-items .conv-item-wrap").filter({ hasText: name }),
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Archivées/ })).toBeVisible();
+  });
+
+  test("les boutons avec emoji exposent un libellé accessible", async ({ page }) => {
+    const text = `Accessibilité ${uid("a11y")}`;
+    await visit(page, "/");
+    await selectConversation(page, "Alice Martin");
+    await sendMessage(page, text);
+    await openMessageActions(page, text);
+
+    const emojiButtons = page.locator(".msg-menu__emoji");
+    const count = await emojiButtons.count();
+    expect(count).toBeGreaterThan(0);
+    for (let index = 0; index < count; index += 1) {
+      const label = (await emojiButtons.nth(index).getAttribute("aria-label"))?.trim();
+      expect(label, `bouton de réaction n°${index + 1}`).toBeTruthy();
+    }
+  });
+});
+
+test.describe("thème", () => {
+  test("le thème est partagé, persisté et 'system' suit les préférences OS", async ({ page }) => {
+    await visit(page, "/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+    await page.getByRole("button", { name: "Changer de thème" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("chathub-theme")))
+      .toBe("light");
+
+    await visit(page, "/parametres");
+    await expect(page.getByRole("radio", { name: "Clair" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+    await page.getByRole("radio", { name: "Système" }).click();
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("chathub-theme")))
+      .toBe("system");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.getByRole("radio", { name: "Système" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+});
+
+test.describe("paramètres et réinitialisation", () => {
+  test("les préférences d'interface sont conservées après rechargement", async ({ page }) => {
+    await visit(page, "/parametres");
+    const compact = page.getByRole("switch", { name: "Mode compact" });
+    await expect(compact).toHaveAttribute("aria-checked", "false");
+    await compact.click();
+    await expect(compact).toHaveAttribute("aria-checked", "true");
+
+    const sounds = page.getByRole("switch", { name: "Sons" });
+    await sounds.click();
+    await expect(sounds).toHaveAttribute("aria-checked", "true");
+
+    await page.reload();
+    await expect(page.getByRole("switch", { name: "Mode compact" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(page.getByRole("switch", { name: "Sons" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  test("la réinitialisation demande confirmation, Echap annule, puis on confirme", async ({
+    page,
+  }) => {
+    const text = `Avant reset ${uid("reset")}`;
+    await visit(page, "/");
+    await selectConversation(page, "Alice Martin");
+    await sendMessage(page, text);
+
+    await visit(page, "/parametres");
+    const resetButton = page.getByRole("button", {
+      name: /Réinitialiser les données de démonstration/,
+    });
+    await resetButton.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(resetButton).toBeFocused();
+    await visit(page, "/");
+    await selectConversation(page, "Alice Martin");
+    await expect(bubble(page, text)).toBeVisible();
+
+    await visit(page, "/parametres");
+    await resetButton.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: /Confirmer|Réinitialiser/ }).click();
+    await expect(dialog).toBeHidden();
+
+    await visit(page, "/");
+    await selectConversation(page, "Alice Martin");
+    await expect(bubble(page, text)).toHaveCount(0);
+  });
+});
+
+test.describe("profil", () => {
+  test("le profil est modifiable et persisté après rechargement", async ({ page }) => {
+    const name = `E2E ${uid("profil")}`;
+    const username = `e2e_${Date.now().toString(36)}`;
+
+    await visit(page, "/profil");
+    await page.getByRole("button", { name: "Modifier le profil" }).click();
+    const dialog = page.getByRole("dialog", { name: "Modifier le profil" });
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByLabel("Nom d'affichage").fill(name);
+    await dialog.getByLabel("Nom d'utilisateur").fill(username);
+    await dialog.getByLabel("Biographie").fill("Biographie de test E2E");
+    await dialog.getByLabel("Statut de disponibilité").selectOption("away");
+    await dialog.getByRole("button", { name: "Enregistrer" }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(name)).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(name)).toBeVisible();
+    await expect(page.getByText(`@${username}`)).toBeVisible();
+  });
+
+  test("un nom d'utilisateur invalide est refusé", async ({ page }) => {
+    await visit(page, "/profil");
+    await page.getByRole("button", { name: "Modifier le profil" }).click();
+    const dialog = page.getByRole("dialog", { name: "Modifier le profil" });
+    await dialog.getByLabel("Nom d'utilisateur").fill("a!");
+    await dialog.getByRole("button", { name: "Enregistrer" }).click();
+
+    await expect(dialog.getByText(/3 à 20 caractères/)).toBeVisible();
+    await expect(dialog).toBeVisible();
+  });
+});
+
+test.describe("contacts, groupes et notifications", () => {
+  test("la recherche de contacts démarre une conversation persistée", async ({ page }) => {
+    const text = `Salut Nina ${uid("contact")}`;
+    await visit(page, "/contacts");
+    const search = page.getByRole("searchbox", { name: "Rechercher un contact" });
+    await search.fill("nina");
+    await expect(page.locator(".contact-item", { hasText: "Nina" })).toBeVisible();
+    await expect(page.locator(".contact-item", { hasText: "Alice Martin" })).toHaveCount(0);
+
+    await page.locator(".contact-item", { hasText: "Nina" }).click();
+    await page.getByRole("button", { name: "Démarrer une conversation" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("region", { name: "Conversation avec Nina" })).toBeVisible();
+    await sendMessage(page, text);
+
+    await page.reload();
+    await selectConversation(page, "Nina");
+    await expect(bubble(page, text)).toBeVisible();
+  });
+
+  test("un groupe créé est conservé après rechargement", async ({ page }) => {
+    const name = `Groupe E2E ${uid("groupe")}`;
+    await visit(page, "/groupes");
+    await page.getByRole("button", { name: "Nouveau groupe" }).click();
+    await page.getByRole("textbox", { name: "Nom du groupe" }).fill(name);
+    await page.getByRole("textbox", { name: "Description" }).fill("Groupe de test E2E");
+    await page.getByRole("button", { name: "Créer" }).click();
+    await expect(page.locator(".group-item", { hasText: name })).toBeVisible();
+
+    await page.reload();
+    await expect(page.locator(".group-item", { hasText: name })).toBeVisible();
+  });
+
+  test("les notifications marquées comme lues et effacées persistent", async ({ page }) => {
+    await visit(page, "/notifications");
+    await page.getByRole("button", { name: "Tout marquer comme lu" }).click();
+    await expect(page.getByText("Aucune notification non lue")).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByText("Aucune notification non lue")).toBeVisible();
+
+    await page.getByRole("button", { name: "Tout effacer" }).click();
+    await expect(
+      page.locator(".conv-list__empty-title", { hasText: "Aucune notification" }),
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(
+      page.locator(".conv-list__empty-title", { hasText: "Aucune notification" }),
+    ).toBeVisible();
+  });
+
+  test("le badge du header reflète les notifications non lues", async ({ page }) => {
+    await visit(page, "/");
+    const badge = page.getByLabel(/\d+ notifications non lues/);
+    await expect(badge).toBeVisible();
+
+    await visit(page, "/notifications");
+    await page.getByRole("button", { name: "Tout marquer comme lu" }).click();
+    await visit(page, "/");
+    await expect(badge).toHaveCount(0);
+  });
+});
+
+test.describe("parcours mobile critique", () => {
+  test("sélectionner une conversation ouvre le chat et permet d'envoyer sans débordement", async ({
+    page,
+  }) => {
+    const isMobile = test.info().project.name === "mobile";
+    const widths = isMobile ? [320, 375] : [320, 375, 768];
+
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 812 });
+      await visit(page, "/");
+      await expect(conversationList(page)).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+
+      if (isMobile) {
+        await expect(page.locator(".app")).not.toHaveClass(/has-conversation/);
+      }
+
+      await selectConversation(page, "Alice Martin");
+      if (isMobile) {
+        await expect(page.locator(".app")).toHaveClass(/has-conversation/);
+      }
+      await expect(
+        page.getByRole("region", { name: "Conversation avec Alice Martin" }),
+      ).toBeVisible();
+      await sendMessage(page, `Mobile ${width} ${uid("mobile")}`);
+      await expectNoHorizontalOverflow(page);
+
+      if (isMobile) {
+        await page.getByRole("button", { name: "Retour à la liste" }).click();
+        await expect(conversationList(page)).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+      }
+    }
+  });
 });

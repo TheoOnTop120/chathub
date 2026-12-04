@@ -1,0 +1,507 @@
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+
+const scryptAsync = promisify(scrypt);
+const SESSION_COOKIE = "chathub_session";
+const SESSION_DURATION_SECONDS = 60 * 60 * 24 * 30;
+const PASSWORD_HASH_BYTES = 64;
+const BODY_LIMIT_BYTES = 64 * 1024;
+const DEFAULT_ORIGINS = ["http://localhost:5173"];
+const DUMMY_SALT = "2e7fb9ceea4b07adf6ed46f87f52e201";
+const DUMMY_HASH = "e".repeat(PASSWORD_HASH_BYTES * 2);
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function isoNow() {
+  return new Date().toISOString();
+}
+
+function sha256(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function getCookie(request, name) {
+  const cookies = request.headers.cookie?.split(";") ?? [];
+  for (const cookie of cookies) {
+    const separator = cookie.indexOf("=");
+    if (separator < 0) continue;
+    if (cookie.slice(0, separator).trim() === name) return cookie.slice(separator + 1).trim();
+  }
+  return null;
+}
+
+function setSessionCookie(response, token, secure) {
+  const attributes = [
+    `${SESSION_COOKIE}=${token}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${SESSION_DURATION_SECONDS}`,
+  ];
+  if (secure) attributes.push("Secure");
+  response.setHeader("Set-Cookie", attributes.join("; "));
+}
+
+function clearSessionCookie(response, secure) {
+  const attributes = [
+    `${SESSION_COOKIE}=`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    "Max-Age=0",
+  ];
+  if (secure) attributes.push("Secure");
+  response.setHeader("Set-Cookie", attributes.join("; "));
+}
+
+function send(response, status, payload) {
+  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+  response.end(JSON.stringify(payload));
+}
+
+function readJson(request) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    let size = 0;
+    request.setEncoding("utf8");
+    request.on("data", (chunk) => {
+      size += Buffer.byteLength(chunk);
+      if (size > BODY_LIMIT_BYTES) {
+        reject(new HttpError(413, "Corps de requête trop volumineux."));
+        request.destroy();
+        return;
+      }
+      body += chunk;
+    });
+    request.on("end", () => {
+      if (!body) return resolve({});
+      try {
+        const parsed = JSON.parse(body);
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+          return reject(new HttpError(400, "Objet JSON attendu."));
+        }
+        resolve(parsed);
+      } catch {
+        reject(new HttpError(400, "JSON invalide."));
+      }
+    });
+    request.on("error", reject);
+  });
+}
+
+function requireString(value, label, min, max) {
+  if (typeof value !== "string") throw new HttpError(400, `${label} invalide.`);
+  const text = value.trim();
+  if (text.length < min || text.length > max) {
+    throw new HttpError(400, `${label} doit contenir entre ${min} et ${max} caractères.`);
+  }
+  return text;
+}
+
+function requirePassword(value) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 128) {
+    throw new HttpError(400, "Mot de passe invalide.");
+  }
+  return value;
+}
+
+function publicUser(user) {
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    displayName: user.display_name,
+    createdAt: user.created_at,
+  };
+}
+
+function createRateLimiter() {
+  const attempts = new Map();
+  const windowMs = 15 * 60 * 1000;
+  const maximum = 10;
+
+  return (request, identity) => {
+    const key = `${request.socket.remoteAddress ?? "unknown"}:${identity}`;
+    const now = Date.now();
+    const current = attempts.get(key);
+    if (!current || now - current.startedAt >= windowMs) {
+      attempts.set(key, { startedAt: now, count: 1 });
+      return;
+    }
+    current.count += 1;
+    if (current.count > maximum) throw new HttpError(429, "Trop de tentatives. Réessayez plus tard.");
+  };
+}
+
+async function hashPassword(password) {
+  const salt = randomBytes(16).toString("hex");
+  const derived = await scryptAsync(password, salt, PASSWORD_HASH_BYTES);
+  return `${salt}:${Buffer.from(derived).toString("hex")}`;
+}
+
+async function verifyPassword(password, encodedHash) {
+  const [salt, storedHex] = encodedHash?.split(":") ?? [];
+  const validFormat = /^[\da-f]{32}$/i.test(salt ?? "") && /^[\da-f]{128}$/i.test(storedHex ?? "");
+  const selectedSalt = validFormat ? salt : DUMMY_SALT;
+  const selectedHash = validFormat ? storedHex : DUMMY_HASH;
+  const derived = Buffer.from(await scryptAsync(password, selectedSalt, PASSWORD_HASH_BYTES));
+  const expected = Buffer.from(selectedHash, "hex");
+  return validFormat && timingSafeEqual(derived, expected);
+}
+
+function createSession(database, userId, response, secureCookie) {
+  const token = randomBytes(32).toString("hex");
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_DURATION_SECONDS * 1000).toISOString();
+  database
+    .prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+    .run(sha256(token), userId, expiresAt, now.toISOString());
+  setSessionCookie(response, token, secureCookie);
+}
+
+function currentUser(database, request) {
+  const token = getCookie(request, SESSION_COOKIE);
+  if (!token || !/^[\da-f]{64}$/i.test(token)) return null;
+  const tokenHash = sha256(token);
+  const session = database
+    .prepare("SELECT user_id, expires_at FROM sessions WHERE token_hash = ?")
+    .get(tokenHash);
+  if (!session) return null;
+  if (session.expires_at <= isoNow()) {
+    database.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+    return null;
+  }
+  return database.prepare("SELECT * FROM users WHERE id = ?").get(session.user_id) ?? null;
+}
+
+function requireUser(database, request) {
+  const user = currentUser(database, request);
+  if (!user) throw new HttpError(401, "Authentification requise.");
+  return user;
+}
+
+function requireMembership(database, conversationId, userId) {
+  const member = database
+    .prepare("SELECT 1 AS allowed FROM conversation_members WHERE conversation_id = ? AND user_id = ?")
+    .get(conversationId, userId);
+  if (!member) throw new HttpError(404, "Conversation introuvable.");
+}
+
+function listConversations(database, userId) {
+  const conversations = database
+    .prepare(`
+      SELECT c.id, c.name, c.is_group, c.created_at, c.updated_at,
+        (SELECT m.body FROM messages m WHERE m.conversation_id = c.id
+          ORDER BY m.created_at DESC LIMIT 1) AS last_message,
+        (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id
+          ORDER BY m.created_at DESC LIMIT 1) AS last_message_at,
+        (SELECT COUNT(*) FROM messages m
+          JOIN conversation_members mine ON mine.conversation_id = m.conversation_id
+            AND mine.user_id = ?
+          WHERE m.conversation_id = c.id AND m.sender_id != ?
+            AND m.created_at > mine.last_read_at) AS unread_count
+      FROM conversations c
+      JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
+      ORDER BY c.updated_at DESC
+    `)
+    .all(userId, userId, userId);
+  const membersQuery = database.prepare(`
+    SELECT u.id, u.username, u.display_name AS displayName
+    FROM conversation_members cm JOIN users u ON u.id = cm.user_id
+    WHERE cm.conversation_id = ? ORDER BY u.display_name COLLATE NOCASE
+  `);
+
+  return conversations.map((conversation) => {
+    const members = membersQuery.all(conversation.id);
+    const peer = members.find((member) => member.id !== userId);
+    return {
+      id: conversation.id,
+      name: conversation.is_group ? conversation.name : peer?.displayName ?? "Conversation",
+      isGroup: Boolean(conversation.is_group),
+      members,
+      lastMessage: conversation.last_message ?? "",
+      lastMessageAt: conversation.last_message_at,
+      unreadCount: conversation.unread_count,
+      createdAt: conversation.created_at,
+      updatedAt: conversation.updated_at,
+    };
+  });
+}
+
+function publicMessage(message) {
+  return {
+    id: message.id,
+    conversationId: message.conversation_id,
+    senderId: message.sender_id,
+    text: message.body,
+    replyTo: message.reply_to,
+    sentAt: message.created_at,
+    editedAt: message.edited_at,
+  };
+}
+
+function createDirectConversation(database, userId, peerId) {
+  if (userId === peerId) throw new HttpError(400, "Impossible de démarrer une conversation avec soi-même.");
+  if (!database.prepare("SELECT 1 FROM users WHERE id = ?").get(peerId)) {
+    throw new HttpError(404, "Utilisateur introuvable.");
+  }
+
+  const existing = database.prepare(`
+    SELECT c.id FROM conversations c
+    JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
+    JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id = ?
+    WHERE c.is_group = 0
+      AND (SELECT COUNT(*) FROM conversation_members all_members
+        WHERE all_members.conversation_id = c.id) = 2
+    LIMIT 1
+  `).get(userId, peerId);
+  if (existing) return existing.id;
+
+  const id = randomUUID();
+  const now = isoNow();
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    database.prepare("INSERT INTO conversations (id, name, is_group, created_at, updated_at) VALUES (?, NULL, 0, ?, ?)")
+      .run(id, now, now);
+    const insertMember = database.prepare(
+      "INSERT INTO conversation_members (conversation_id, user_id, last_read_at) VALUES (?, ?, ?)",
+    );
+    insertMember.run(id, userId, now);
+    insertMember.run(id, peerId, now);
+    database.exec("COMMIT");
+    return id;
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export function createApiServer({ database, allowedOrigins, secureCookie = false }) {
+  if (!database) throw new TypeError("database is required");
+  const origins = new Set(allowedOrigins ?? DEFAULT_ORIGINS);
+  const limitAuthAttempts = createRateLimiter();
+
+  return async function handleRequest(request, response) {
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+
+    try {
+      const origin = request.headers.origin;
+      if (origin && !origins.has(origin)) throw new HttpError(403, "Origine non autorisée.");
+      if (origin) {
+        response.setHeader("Access-Control-Allow-Origin", origin);
+        response.setHeader("Access-Control-Allow-Credentials", "true");
+        response.setHeader("Vary", "Origin");
+      }
+      if (request.method === "OPTIONS") {
+        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
+        response.setHeader("Access-Control-Allow-Headers", "Content-Type");
+        response.writeHead(204);
+        response.end();
+        return;
+      }
+
+      const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+      const method = request.method ?? "GET";
+      const path = url.pathname;
+
+      if (method === "GET" && path === "/api/health") {
+        send(response, 200, { status: "ok", timestamp: isoNow() });
+        return;
+      }
+
+      if (method === "POST" && (path === "/api/auth/register" || path === "/api/auth/login")) {
+        const body = await readJson(request);
+        const email = requireString(body.email, "Adresse e-mail", 3, 254).toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          throw new HttpError(400, "Adresse e-mail invalide.");
+        }
+        const password = requirePassword(body.password);
+        limitAuthAttempts(request, email);
+
+        if (path === "/api/auth/register") {
+          if (password.length < 12) throw new HttpError(400, "Le mot de passe doit contenir au moins 12 caractères.");
+          const username = requireString(body.username, "Identifiant", 3, 20);
+          if (!/^[a-z\d_]+$/i.test(username)) {
+            throw new HttpError(400, "L'identifiant accepte uniquement lettres, chiffres et underscore.");
+          }
+          const displayName = requireString(body.displayName, "Nom affiché", 1, 60);
+          const id = randomUUID();
+          const now = isoNow();
+          const passwordHash = await hashPassword(password);
+          try {
+            database.prepare(`
+              INSERT INTO users (id, email, username, display_name, password_hash, created_at)
+              VALUES (?, ?, ?, ?, ?, ?)
+            `).run(id, email, username, displayName, passwordHash, now);
+          } catch (error) {
+            if (error.errcode === 2067 || /UNIQUE constraint failed/.test(error.message)) {
+              throw new HttpError(409, "Cette adresse e-mail ou cet identifiant est déjà utilisé.");
+            }
+            throw error;
+          }
+          const user = database.prepare("SELECT * FROM users WHERE id = ?").get(id);
+          createSession(database, id, response, secureCookie);
+          send(response, 201, { user: publicUser(user) });
+          return;
+        }
+
+        const user = database.prepare("SELECT * FROM users WHERE email = ?").get(email);
+        const valid = await verifyPassword(password, user?.password_hash);
+        if (!valid || !user) throw new HttpError(401, "Adresse e-mail ou mot de passe incorrect.");
+        createSession(database, user.id, response, secureCookie);
+        send(response, 200, { user: publicUser(user) });
+        return;
+      }
+
+      if (method === "POST" && path === "/api/auth/logout") {
+        const token = getCookie(request, SESSION_COOKIE);
+        if (token && /^[\da-f]{64}$/i.test(token)) {
+          database.prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token));
+        }
+        clearSessionCookie(response, secureCookie);
+        send(response, 200, { ok: true });
+        return;
+      }
+
+      const user = requireUser(database, request);
+
+      if (method === "GET" && path === "/api/auth/me") {
+        send(response, 200, { user: publicUser(user) });
+        return;
+      }
+
+      if (method === "GET" && path === "/api/users") {
+        const query = (url.searchParams.get("q") ?? "").trim();
+        if (query.length < 2) {
+          send(response, 200, { users: [] });
+          return;
+        }
+        const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+        const users = database.prepare(`
+          SELECT id, username, display_name AS displayName
+          FROM users WHERE id != ? AND (username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')
+          ORDER BY display_name COLLATE NOCASE LIMIT 25
+        `).all(user.id, pattern, pattern);
+        send(response, 200, { users });
+        return;
+      }
+
+      if (method === "GET" && path === "/api/conversations") {
+        send(response, 200, { conversations: listConversations(database, user.id) });
+        return;
+      }
+
+      if (method === "POST" && path === "/api/conversations/direct") {
+        const body = await readJson(request);
+        const peerId = requireString(body.userId, "Utilisateur", 1, 64);
+        const id = createDirectConversation(database, user.id, peerId);
+        send(response, 201, {
+          conversation: listConversations(database, user.id).find((item) => item.id === id),
+        });
+        return;
+      }
+
+      const readMatch = path.match(/^\/api\/conversations\/([^/]+)\/read$/);
+      if (method === "POST" && readMatch) {
+        const conversationId = decodeURIComponent(readMatch[1]);
+        requireMembership(database, conversationId, user.id);
+        database.prepare(`
+          UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ? AND user_id = ?
+        `).run(isoNow(), conversationId, user.id);
+        send(response, 200, { ok: true });
+        return;
+      }
+
+      const messagesMatch = path.match(/^\/api\/conversations\/([^/]+)\/messages$/);
+      if (messagesMatch) {
+        const conversationId = decodeURIComponent(messagesMatch[1]);
+        requireMembership(database, conversationId, user.id);
+        if (method === "GET") {
+          const requestedLimit = Number(url.searchParams.get("limit") ?? 50);
+          const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+          const before = url.searchParams.get("before");
+          const rows = before
+            ? database.prepare(`
+                SELECT * FROM messages WHERE conversation_id = ? AND created_at < ?
+                ORDER BY created_at DESC LIMIT ?
+              `).all(conversationId, before, limit)
+            : database.prepare(`
+                SELECT * FROM messages WHERE conversation_id = ?
+                ORDER BY created_at DESC LIMIT ?
+              `).all(conversationId, limit);
+          send(response, 200, { messages: rows.reverse().map(publicMessage) });
+          return;
+        }
+        if (method === "POST") {
+          const body = await readJson(request);
+          const text = requireString(body.text, "Message", 1, 5000);
+          const replyTo = body.replyTo == null ? null : requireString(body.replyTo, "Réponse", 1, 64);
+          if (replyTo) {
+            const parent = database.prepare(
+              "SELECT 1 FROM messages WHERE id = ? AND conversation_id = ?",
+            ).get(replyTo, conversationId);
+            if (!parent) throw new HttpError(400, "Message cité introuvable dans cette conversation.");
+          }
+          const id = randomUUID();
+          const createdAt = isoNow();
+          database.prepare(`
+            INSERT INTO messages (id, conversation_id, sender_id, body, reply_to, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+          `).run(id, conversationId, user.id, text, replyTo, createdAt);
+          database.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?")
+            .run(createdAt, conversationId);
+          send(response, 201, {
+            message: publicMessage(database.prepare("SELECT * FROM messages WHERE id = ?").get(id)),
+          });
+          return;
+        }
+      }
+
+      const messageMatch = path.match(/^\/api\/messages\/([^/]+)$/);
+      if (messageMatch) {
+        const messageId = decodeURIComponent(messageMatch[1]);
+        const message = database.prepare("SELECT * FROM messages WHERE id = ?").get(messageId);
+        if (!message) throw new HttpError(404, "Message introuvable.");
+        requireMembership(database, message.conversation_id, user.id);
+        if (message.sender_id !== user.id) throw new HttpError(403, "Action réservée à l'auteur du message.");
+
+        if (method === "PATCH") {
+          const body = await readJson(request);
+          const text = requireString(body.text, "Message", 1, 5000);
+          database.prepare("UPDATE messages SET body = ?, edited_at = ? WHERE id = ?")
+            .run(text, isoNow(), messageId);
+          send(response, 200, {
+            message: publicMessage(database.prepare("SELECT * FROM messages WHERE id = ?").get(messageId)),
+          });
+          return;
+        }
+        if (method === "DELETE") {
+          database.prepare("DELETE FROM messages WHERE id = ?").run(messageId);
+          const latest = database.prepare(`
+            SELECT created_at FROM messages WHERE conversation_id = ?
+            ORDER BY created_at DESC LIMIT 1
+          `).get(message.conversation_id);
+          database.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?")
+            .run(latest?.created_at ?? isoNow(), message.conversation_id);
+          send(response, 200, { ok: true });
+          return;
+        }
+      }
+
+      throw new HttpError(404, "Route introuvable.");
+    } catch (error) {
+      if (response.headersSent || response.destroyed) return;
+      if (error instanceof HttpError) {
+        send(response, error.status, { error: error.message });
+        return;
+      }
+      send(response, 500, { error: "Erreur interne du serveur." });
+    }
+  };
+}

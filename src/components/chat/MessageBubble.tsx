@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Message } from "../../types/message";
 import "./MessageBubble.css";
 
@@ -12,6 +12,8 @@ interface MessageBubbleProps {
   onReact: (id: string, emoji: string) => void;
 }
 
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢"];
+
 export function MessageBubble({
   message,
   messages,
@@ -24,11 +26,63 @@ export function MessageBubble({
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(message.text);
-  const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
 
   const replyTarget = message.replyTo ? messages.find((m) => m.id === message.replyTo) : undefined;
 
-  const close = () => setMenuOpen(false);
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    triggerRef.current?.focus();
+  }, []);
+
+  const cancelEdit = () => {
+    setEditing(false);
+    setEditText(message.text);
+    triggerRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    // Le premier élément du menu reçoit le focus dès son ouverture.
+    menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) {
+        closeMenu();
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu();
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen, closeMenu]);
+
+  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])"),
+    );
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const next = current === -1 ? 0 : (current + step + items.length) % items.length;
+    items[next].focus();
+  };
 
   return (
     <div className={`chat-bubble chat-bubble--${message.direction}`}>
@@ -48,6 +102,12 @@ export function MessageBubble({
               setEditing(false);
             }
           }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              cancelEdit();
+            }
+          }}
         >
           <input
             type="text"
@@ -56,16 +116,14 @@ export function MessageBubble({
             autoFocus
             aria-label="Modifier le message"
           />
-          <button type="submit" className="msg-edit__btn">
+          <button type="submit" className="msg-edit__btn" aria-label="Enregistrer la modification">
             OK
           </button>
           <button
             type="button"
             className="msg-edit__btn"
-            onClick={() => {
-              setEditing(false);
-              setEditText(message.text);
-            }}
+            onClick={cancelEdit}
+            aria-label="Annuler l'édition"
           >
             ✕
           </button>
@@ -81,6 +139,7 @@ export function MessageBubble({
               type="button"
               className="reaction-chip"
               onClick={() => onReact(message.id, e)}
+              aria-label={`Réagir avec ${e}`}
             >
               {e}
             </button>
@@ -95,27 +154,38 @@ export function MessageBubble({
           })}
         </time>
         <button
+          ref={triggerRef}
           type="button"
           className="chat-bubble__more"
           aria-label="Actions du message"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
+          aria-controls={menuOpen ? menuId : undefined}
           onClick={() => setMenuOpen((v) => !v)}
         >
           ⋯
         </button>
       </div>
       {menuOpen && (
-        <div className="msg-menu" role="menu" ref={ref}>
+        <div
+          ref={menuRef}
+          id={menuId}
+          className="msg-menu"
+          role="menu"
+          aria-label="Actions du message"
+          onKeyDown={handleMenuKeyDown}
+        >
           <div className="msg-menu__reactions">
-            {["👍", "❤️", "😂", "😮", "😢"].map((e) => (
+            {QUICK_REACTIONS.map((e) => (
               <button
                 key={e}
                 type="button"
+                role="menuitem"
                 className="msg-menu__emoji"
+                aria-label={`Réagir avec ${e}`}
                 onClick={() => {
                   onReact(message.id, e);
-                  close();
+                  closeMenu();
                 }}
               >
                 {e}
@@ -128,7 +198,7 @@ export function MessageBubble({
             className="msg-menu__item"
             onClick={() => {
               onReply(message);
-              close();
+              closeMenu();
             }}
           >
             Répondre
@@ -139,7 +209,7 @@ export function MessageBubble({
             className="msg-menu__item"
             onClick={() => {
               onCopy(message.text);
-              close();
+              closeMenu();
             }}
           >
             Copier
@@ -151,7 +221,7 @@ export function MessageBubble({
             onClick={() => {
               setEditing(true);
               setEditText(message.text);
-              close();
+              closeMenu();
             }}
           >
             Modifier
@@ -161,7 +231,7 @@ export function MessageBubble({
             role="menuitem"
             className="msg-menu__item msg-menu__item--danger"
             onClick={() => {
-              close();
+              closeMenu();
               onDelete(message.id);
             }}
           >

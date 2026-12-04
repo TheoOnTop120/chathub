@@ -8,12 +8,8 @@ import { initialMessages } from "../../data/messages";
 import { defaultProfile } from "../../data/profile";
 import { defaultPreferences } from "../../data/preferences";
 import { demoNotifications } from "../../data/notifications";
-import {
-  loadStoredState,
-  saveStoredState,
-  STORAGE_VERSION,
-  type StoredState,
-} from "../../lib/storage";
+import { loadStoredState, STORAGE_VERSION, type StoredState } from "../../lib/storage";
+import { dataService } from "../../services/dataService";
 import type { Conversation } from "../../types/conversation";
 import type { Message } from "../../types/message";
 import type { UserProfile } from "../../types/profile";

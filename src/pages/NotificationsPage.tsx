@@ -1,8 +1,9 @@
 import { useContext } from "react";
+import { useNavigate } from "react-router-dom";
 import { AppContext } from "../contexts/AppContext";
 import { useToast } from "../hooks/useToast";
 import { IconBell } from "../components/ui/Icon";
-import "./NotificationsPage.css";
+import type { AppNotification } from "../types/notification";
 import "./NotificationsPage.css";
 
 const typeLabel: Record<string, string> = {
@@ -15,6 +16,7 @@ const typeLabel: Record<string, string> = {
 export function NotificationsPage() {
   const ctx = useContext(AppContext)!;
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const notifications = ctx.notifications;
   const unread = notifications.filter((n) => !n.read).length;
 
@@ -36,10 +38,17 @@ export function NotificationsPage() {
     showToast({ type: "info", message: "Notifications effacées." });
   };
 
+  const openConversation = (notification: AppNotification) => {
+    if (!notification.conversationId) return;
+    ctx.handleSelect(notification.conversationId);
+    if (!notification.read) markRead(notification.id);
+    navigate("/");
+  };
+
   return (
     <div className="notifications-page">
       <header className="notifications-page__header">
-        <h2>Notifications</h2>
+        <h1>Notifications</h1>
         <div className="notifications-page__actions">
           <button
             type="button"
@@ -77,9 +86,22 @@ export function NotificationsPage() {
             >
               <div className="notification-item__body">
                 <span className="notification-item__type">{typeLabel[n.type] ?? n.type}</span>
-                <h4 className="notification-item__title">{n.title}</h4>
+                <h3 className="notification-item__title">
+                  {n.conversationId ? (
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      onClick={() => openConversation(n)}
+                      aria-label={`Ouvrir la conversation : ${n.title}`}
+                    >
+                      {n.title}
+                    </button>
+                  ) : (
+                    n.title
+                  )}
+                </h3>
                 <p className="notification-item__text">{n.body}</p>
-                <time className="notification-item__time">
+                <time className="notification-item__time" dateTime={n.createdAt}>
                   {new Date(n.createdAt).toLocaleString("fr-FR", {
                     day: "2-digit",
                     month: "short",
@@ -90,11 +112,21 @@ export function NotificationsPage() {
               </div>
               <div className="notification-item__actions">
                 {!n.read && (
-                  <button type="button" className="btn ghost sm" onClick={() => markRead(n.id)}>
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    onClick={() => markRead(n.id)}
+                    aria-label={`Marquer comme lu : ${n.title}`}
+                  >
                     Marquer comme lu
                   </button>
                 )}
-                <button type="button" className="btn ghost sm" onClick={() => remove(n.id)}>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() => remove(n.id)}
+                  aria-label={`Supprimer la notification : ${n.title}`}
+                >
                   Supprimer
                 </button>
               </div>

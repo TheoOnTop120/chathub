@@ -166,3 +166,10 @@
 .msg-edit__btn:hover {
   background: var(--hover);
 }
+
+/* Au toucher, il n'y a pas de survol : le bouton du menu reste visible. */
+@media (hover: none) {
+  .chat-bubble__more {
+    opacity: 1;
+  }
+}

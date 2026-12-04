@@ -1,15 +1,32 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
+  type StoredState,
   STORAGE_KEY,
   STORAGE_VERSION,
   clearStoredState,
   loadStoredState,
   saveStoredState,
 } from "./storage";
+import { dataService } from "../services/dataService";
 import { defaultPreferences } from "../data/preferences";
 import { defaultProfile } from "../data/profile";
 
+function makeState(): StoredState {
+  return {
+    version: STORAGE_VERSION,
+    conversations: [],
+    messages: {},
+    profile: defaultProfile,
+    preferences: defaultPreferences,
+    notifications: [],
+  };
+}
+
 describe("storage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("returns null when empty", () => {
     expect(loadStoredState()).toBeNull();
   });
@@ -30,6 +47,7 @@ describe("storage", () => {
         notifications: { messages: true, groups: true, sounds: false, previews: true },
         ui: { compact: false, animations: true, showPreviews: true },
       },
+      notifications: [],
     });
     const loaded = loadStoredState();
     expect(loaded?.profile.displayName).toBe("Test");
@@ -102,6 +120,7 @@ describe("storage", () => {
       messages: {},
       profile: defaultProfile,
       preferences: defaultPreferences,
+      notifications: [],
     });
     clearStoredState();
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
@@ -132,5 +151,70 @@ describe("storage", () => {
       direction: "out",
       replyTo: "m0",
     });
+  });
+
+  it("supporte une exception levée par localStorage.getItem", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("stockage indisponible");
+    });
+    expect(loadStoredState()).toBeNull();
+  });
+
+  it("ignore les erreurs d'écriture de localStorage", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota dépassé");
+    });
+    expect(() => saveStoredState(makeState())).not.toThrow();
+  });
+
+  it("applique les valeurs par défaut à un profil partiellement valide", () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: STORAGE_VERSION,
+        profile: { displayName: "Camille", status: "inconnu", avatarDataUrl: 42 },
+      }),
+    );
+    expect(loadStoredState()?.profile).toEqual({ ...defaultProfile, displayName: "Camille" });
+  });
+
+  it("valide partiellement les préférences", () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: STORAGE_VERSION,
+        preferences: {
+          notifications: { messages: false, groups: "oui" },
+          ui: { compact: true, animations: 0 },
+        },
+      }),
+    );
+    expect(loadStoredState()?.preferences).toEqual({
+      notifications: { ...defaultPreferences.notifications, messages: false },
+      ui: { ...defaultPreferences.ui, compact: true },
+    });
+  });
+});
+
+describe("dataService", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("sauvegarde puis recharge l'état via dataService", async () => {
+    const state = makeState();
+    await dataService.saveState(state);
+    const loaded = await dataService.loadState();
+    expect(loaded?.version).toBe(STORAGE_VERSION);
+    expect(loaded?.profile).toEqual(defaultProfile);
+    expect(loaded?.preferences).toEqual(defaultPreferences);
+    expect(Array.isArray(loaded?.notifications)).toBe(true);
+  });
+
+  it("réinitialise l'état via dataService", async () => {
+    await dataService.saveState(makeState());
+    expect(await dataService.loadState()).not.toBeNull();
+    await dataService.reset();
+    expect(await dataService.loadState()).toBeNull();
   });
 });

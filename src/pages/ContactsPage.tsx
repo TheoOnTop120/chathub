@@ -50,7 +50,7 @@ export function ContactsPage() {
   return (
     <div className="contacts-page">
       <header className="contacts-page__header">
-        <h2>Contacts</h2>
+        <h1>Contacts</h1>
       </header>
       <div className="contacts-page__search">
         <IconSearch size={16} className="conv-list__search-icon" />
@@ -73,6 +73,7 @@ export function ContactsPage() {
               type="button"
               className={`contact-item${selected === c.id ? " contact-item--active" : ""}`}
               onClick={() => setSelected(c.id)}
+              aria-label={`Contact ${c.name}, @${c.username}, ${c.online ? "en ligne" : "hors ligne"}`}
             >
               <Avatar initials={c.initials} color={c.avatarColor} size="md" online={c.online} />
               <span className="contact-item__body">
@@ -97,10 +98,15 @@ export function ContactsPage() {
             size="lg"
             online={selectedContact.online}
           />
-          <h3>{selectedContact.name}</h3>
+          <h2>{selectedContact.name}</h2>
           <span className="contact-detail__username">@{selectedContact.username}</span>
           <p className="contact-detail__bio">{selectedContact.bio}</p>
-          <button type="button" className="btn" onClick={() => startConversation(selectedContact)}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => startConversation(selectedContact)}
+            aria-label={`Démarrer une conversation avec ${selectedContact.name}`}
+          >
             Démarrer une conversation
           </button>
         </div>

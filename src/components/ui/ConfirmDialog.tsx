@@ -1,4 +1,5 @@
 import "./ConfirmDialog.css";
+import { useDialogA11y } from "./useDialogA11y";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -19,19 +20,30 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { dialogRef, titleId, descriptionId } = useDialogA11y({ open, onClose: onCancel });
+
   if (!open) return null;
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="confirm-overlay"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="confirm-title"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      onClick={(e) => {
+        // Un clic sur l'overlay annule l'action, il ne la confirme jamais.
+        if (e.target === e.currentTarget) onCancel();
+      }}
     >
       <div className="confirm-dialog">
-        <h3 id="confirm-title" className="confirm-dialog__title">
+        <h3 id={titleId} className="confirm-dialog__title">
           {title}
         </h3>
-        <p className="confirm-dialog__message">{message}</p>
+        <p id={descriptionId} className="confirm-dialog__message">
+          {message}
+        </p>
         <div className="confirm-dialog__actions">
           <button type="button" className="btn ghost" onClick={onCancel}>
             {cancelLabel}

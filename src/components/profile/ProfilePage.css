@@ -58,6 +58,7 @@
   display: grid;
   gap: 4px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .profile-card__name {
   font-size: 1.3rem;
@@ -178,11 +179,35 @@
     grid-template-columns: 1fr;
     justify-items: center;
     text-align: center;
+    padding: 20px;
+    gap: 14px;
+  }
+  .profile-card > * {
+    min-width: 0;
   }
   .profile-card__info {
     justify-items: center;
   }
   .profile-page {
+    padding: 16px;
+    gap: 16px;
+  }
+  .profile-edit {
+    padding: 18px;
+  }
+  /* 16px évite le zoom automatique au focus sur iOS. */
+  .field input,
+  .field textarea,
+  .field select {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 420px) {
+  .profile-page,
+  .profile-edit {
+    padding: 14px;
+  }
+  .profile-card {
     padding: 16px;
   }
 }

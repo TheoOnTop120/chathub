@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Avatar } from "../ui/Avatar";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { MessageBubble } from "./MessageBubble";
@@ -44,6 +44,14 @@ export function ChatPanel({
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const conversationId = conversation?.id ?? null;
+
+  useEffect(() => {
+    const container = messagesRef.current;
+    if (!container) return;
+    container.scrollTop = container.scrollHeight;
+  }, [conversationId, messages]);
 
   useEffect(() => {
     if (!conversation) return;
@@ -99,6 +107,8 @@ export function ChatPanel({
     items.push({ type: "msg", message: m });
   }
 
+  const showTyping = typing && messages.length > 0;
+
   const handleCopy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -147,8 +157,15 @@ export function ChatPanel({
         </div>
       </header>
 
-      <div className="chat-panel__messages" role="log" aria-live="polite" aria-label="Messages">
-        {items.length === 0 && !typing ? (
+      <div
+        ref={messagesRef}
+        className="chat-panel__messages"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-label="Messages"
+      >
+        {items.length === 0 && !showTyping ? (
           <div className="chat-empty chat-empty--inline">
             <p>Aucun message pour le moment.</p>
             <span className="chat-empty__hint">Envoyez le premier message ci-dessous.</span>
@@ -173,11 +190,12 @@ export function ChatPanel({
                 />
               ),
             )}
-            {typing && (
-              <div className="chat-typing" aria-label="En train d'écrire">
-                <span />
-                <span />
-                <span />
+            {showTyping && (
+              <div className="chat-typing" role="status">
+                <span className="sr-only">En train d'écrire</span>
+                <span aria-hidden="true" />
+                <span aria-hidden="true" />
+                <span aria-hidden="true" />
               </div>
             )}
           </>

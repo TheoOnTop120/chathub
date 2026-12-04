@@ -22,6 +22,9 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
   const unread = ctx?.notifications.filter((n) => !n.read).length ?? 0;
   return (
     <header className="top">
+      <a href="#main-content" className="skip-link">
+        Aller au contenu
+      </a>
       <div className="wrap">
         <NavLink to="/" className="brand" aria-label="ChatHub">
           <span className="logo" aria-hidden="true">
@@ -71,8 +74,11 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
               <IconBell size={16} />
               <span className="opt">Notifications</span>
               {unread > 0 && (
-                <span className="nav-badge" aria-label={`${unread} notifications non lues`}>
-                  {unread}
+                <span className="nav-badge">
+                  <span aria-hidden="true">{unread}</span>
+                  <span className="sr-only">
+                    {unread} notification{unread > 1 ? "s" : ""} non lue{unread > 1 ? "s" : ""}
+                  </span>
                 </span>
               )}
             </NavLink>
@@ -91,7 +97,14 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
               <span className="opt">Paramètres</span>
             </NavLink>
           </nav>
-          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          <div role="group" aria-label="Apparence">
+            <span className="sr-only">
+              {theme === "dark"
+                ? "Thème sombre actif. Activer le bouton pour passer au thème clair."
+                : "Thème clair actif. Activer le bouton pour passer au thème sombre."}
+            </span>
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          </div>
         </div>
       </div>
     </header>

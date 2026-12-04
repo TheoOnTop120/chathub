@@ -57,6 +57,7 @@
   margin-bottom: 12px;
 }
 .theme-choice {
+  min-height: 44px;
   padding: 8px 14px;
   border-radius: var(--r-md);
   border: 1px solid var(--line-strong);
@@ -105,6 +106,9 @@
 .account-info__value {
   color: var(--text);
   font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 .about-card {
@@ -139,9 +143,29 @@
 @media (max-width: 760px) {
   .settings-page {
     padding: 16px;
+    gap: 12px;
+  }
+  .settings-section {
+    padding: 16px;
+    min-width: 0;
   }
   .account-info__row {
     flex-direction: column;
     gap: 2px;
+  }
+  .account-info__value {
+    text-align: left;
+  }
+  .about-card {
+    gap: 12px;
+    min-width: 0;
+  }
+}
+@media (max-width: 420px) {
+  .settings-page {
+    padding: 14px;
+  }
+  .settings-section {
+    padding: 14px;
   }
 }
