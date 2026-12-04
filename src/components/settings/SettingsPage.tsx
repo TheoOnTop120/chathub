@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTheme } from "../../hooks/useTheme";
 import type { ThemePreference } from "../../hooks/useTheme";
 import { Toggle } from "../ui/Toggle";
 import { IconUser } from "../ui/Icon";
 import { APP_VERSION } from "../../data/profile";
-import { clearStoredState } from "../../lib/storage";
+import { AppContext } from "../../contexts/AppContext";
 import "./SettingsPage.css";
 
 import type { AppPreferences } from "../../types/preferences";
@@ -17,6 +17,47 @@ interface SettingsPageProps {
   onEditProfile?: () => void;
 }
 
+interface PrivacySettings {
+  showOnline: boolean;
+  showReadReceipts: boolean;
+  showLastSeen: boolean;
+  allowStrangerMessages: boolean;
+}
+
+const PRIVACY_KEY = "chathub-privacy";
+const defaultPrivacy: PrivacySettings = {
+  showOnline: true,
+  showReadReceipts: true,
+  showLastSeen: false,
+  allowStrangerMessages: false,
+};
+
+function loadPrivacy(): PrivacySettings {
+  try {
+    const raw = localStorage.getItem(PRIVACY_KEY);
+    if (!raw) return defaultPrivacy;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return defaultPrivacy;
+    const value = parsed as Partial<PrivacySettings>;
+    return {
+      showOnline:
+        typeof value.showOnline === "boolean" ? value.showOnline : defaultPrivacy.showOnline,
+      showReadReceipts:
+        typeof value.showReadReceipts === "boolean"
+          ? value.showReadReceipts
+          : defaultPrivacy.showReadReceipts,
+      showLastSeen:
+        typeof value.showLastSeen === "boolean" ? value.showLastSeen : defaultPrivacy.showLastSeen,
+      allowStrangerMessages:
+        typeof value.allowStrangerMessages === "boolean"
+          ? value.allowStrangerMessages
+          : defaultPrivacy.allowStrangerMessages,
+    };
+  } catch {
+    return defaultPrivacy;
+  }
+}
+
 export function SettingsPage({
   preferences,
   onPreferencesChange,
@@ -25,6 +66,18 @@ export function SettingsPage({
   onEditProfile,
 }: SettingsPageProps) {
   const { preference, setTheme } = useTheme();
+  const ctx = useContext(AppContext)!;
+  const themeButtons = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const [privacy, setPrivacy] = useState<PrivacySettings>(loadPrivacy);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PRIVACY_KEY, JSON.stringify(privacy));
+    } catch {
+      /* stockage indisponible */
+    }
+  }, [privacy]);
 
   const visual = preferences.ui;
   const notifications = preferences.notifications;
@@ -38,12 +91,20 @@ export function SettingsPage({
       notifications: { ...preferences.notifications, ...next },
     });
 
-  const [privacy, setPrivacy] = useState({
-    showOnline: true,
-    showReadReceipts: true,
-    showLastSeen: false,
-    allowStrangerMessages: false,
-  });
+  const themeOptions: ThemePreference[] = ["dark", "light", "system"];
+
+  const handleThemeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const current = themeOptions.indexOf(preference);
+    let next = current;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (current + 1) % 3;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (current + 2) % 3;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = 2;
+    else return;
+    event.preventDefault();
+    setTheme(themeOptions[next]);
+    themeButtons.current[next]?.focus();
+  };
 
   return (
     <section className="settings-page" aria-label="Paramètres">
@@ -65,7 +126,7 @@ export function SettingsPage({
             </svg>
           </button>
         )}
-        <h2 className="settings-page__title">Paramètres</h2>
+        <h1 className="settings-page__title">Paramètres</h1>
       </header>
 
       <div className="settings-sections">
@@ -79,13 +140,23 @@ export function SettingsPage({
 
           <div className="settings-group">
             <span className="settings-group__label">Thème</span>
-            <div className="theme-choices" role="radiogroup" aria-label="Choix du thème">
-              {(["dark", "light", "system"] as ThemePreference[]).map((opt) => (
+            <div
+              className="theme-choices"
+              role="radiogroup"
+              aria-label="Choix du thème"
+              tabIndex={-1}
+              onKeyDown={handleThemeKeyDown}
+            >
+              {themeOptions.map((opt, index) => (
                 <button
                   key={opt}
+                  ref={(element) => {
+                    themeButtons.current[index] = element;
+                  }}
                   type="button"
                   role="radio"
                   aria-checked={preference === opt}
+                  tabIndex={preference === opt ? 0 : -1}
                   className={`theme-choice${preference === opt ? " theme-choice--active" : ""}`}
                   onClick={() => setTheme(opt)}
                 >
@@ -123,23 +194,23 @@ export function SettingsPage({
           <h3 id="account-title" className="settings-section__title">
             Compte
           </h3>
-          <p className="settings-section__desc">Informations fictives de votre compte.</p>
+          <p className="settings-section__desc">Informations de votre profil local.</p>
           <div className="account-info">
             <div className="account-info__row">
               <span className="account-info__label">Nom</span>
-              <span className="account-info__value">Théo Liégeois</span>
+              <span className="account-info__value">{ctx.profile.displayName}</span>
             </div>
             <div className="account-info__row">
               <span className="account-info__label">Identifiant</span>
-              <span className="account-info__value">@theo7</span>
+              <span className="account-info__value">@{ctx.profile.username}</span>
             </div>
             <div className="account-info__row">
-              <span className="account-info__label">E-mail</span>
-              <span className="account-info__value">theo@example.com</span>
+              <span className="account-info__label">Statut</span>
+              <span className="account-info__value">{ctx.profile.status}</span>
             </div>
             <div className="account-info__row">
-              <span className="account-info__label">Téléphone</span>
-              <span className="account-info__value">+33 6 00 00 00 00</span>
+              <span className="account-info__label">Bio</span>
+              <span className="account-info__value">{ctx.profile.bio || "—"}</span>
             </div>
           </div>
           <button type="button" className="btn ghost sm" onClick={onEditProfile}>
@@ -187,7 +258,9 @@ export function SettingsPage({
           <h3 id="privacy-title" className="settings-section__title">
             Confidentialité
           </h3>
-          <p className="settings-section__desc">Options de visibilité fictives.</p>
+          <p className="settings-section__desc">
+            Préférences enregistrées localement (aucun effet sans serveur).
+          </p>
           <div className="settings-group">
             <Toggle
               label="Statut en ligne"

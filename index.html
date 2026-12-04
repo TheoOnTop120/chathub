@@ -15,15 +15,20 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (function () {
+        var theme = "dark";
         try {
-          var t = localStorage.getItem("chathub-theme");
-          if (!t) {
-            t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          var stored = localStorage.getItem("chathub-theme");
+          if (stored === "light" || stored === "dark" || stored === "system") {
+            theme = stored;
           }
-          document.documentElement.setAttribute("data-theme", t);
+          if (theme === "system") {
+            theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          }
         } catch (e) {
-          document.documentElement.setAttribute("data-theme", "dark");
+          theme = "dark";
         }
+        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.style.colorScheme = theme;
       })();
     </script>
   </head>
