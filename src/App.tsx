@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ChatPage } from "./pages/ChatPage";
@@ -9,9 +10,30 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
+const pageTitles: Record<string, string> = {
+  "/": "Discussions",
+  "/contacts": "Contacts",
+  "/groupes": "Groupes",
+  "/notifications": "Notifications",
+  "/profil": "Profil",
+  "/parametres": "Paramètres",
+};
+
+function RouteTitle() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const title = pageTitles[pathname] ?? "Page introuvable";
+    document.title = `${title} — ChatHub`;
+  }, [pathname]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
+      <RouteTitle />
       <ErrorBoundary>
         <Routes>
           <Route element={<AppLayout />}>
