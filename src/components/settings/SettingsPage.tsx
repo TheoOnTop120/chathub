@@ -2,9 +2,11 @@ import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "rea
 import { useTheme } from "../../hooks/useTheme";
 import type { ThemePreference } from "../../hooks/useTheme";
 import { Toggle } from "../ui/Toggle";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { IconUser } from "../ui/Icon";
 import { APP_VERSION } from "../../data/profile";
 import { AppContext } from "../../contexts/AppContext";
+import { clearStoredState } from "../../lib/storage";
 import "./SettingsPage.css";
 
 import type { AppPreferences } from "../../types/preferences";
@@ -70,6 +72,7 @@ export function SettingsPage({
   const themeButtons = useRef<Array<HTMLButtonElement | null>>([]);
 
   const [privacy, setPrivacy] = useState<PrivacySettings>(loadPrivacy);
+  const [resetOpen, setResetOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -104,6 +107,16 @@ export function SettingsPage({
     event.preventDefault();
     setTheme(themeOptions[next]);
     themeButtons.current[next]?.focus();
+  };
+
+  const handleReset = () => {
+    clearStoredState();
+    try {
+      localStorage.removeItem(PRIVACY_KEY);
+    } catch {
+      /* stockage indisponible */
+    }
+    window.location.reload();
   };
 
   return (
@@ -318,18 +331,19 @@ export function SettingsPage({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn ghost sm"
-            onClick={() => {
-              clearStoredState();
-              window.location.reload();
-            }}
-          >
+          <button type="button" className="btn ghost sm" onClick={() => setResetOpen(true)}>
             Réinitialiser les données de démonstration
           </button>
         </section>
       </div>
+      <ConfirmDialog
+        open={resetOpen}
+        title="Réinitialiser les données ?"
+        message="Toutes les conversations, messages, notifications et préférences enregistrés localement seront supprimés. Cette action est irréversible."
+        confirmLabel="Réinitialiser"
+        onConfirm={handleReset}
+        onCancel={() => setResetOpen(false)}
+      />
     </section>
   );
 }
