@@ -113,7 +113,11 @@ test.describe("navigation et structure accessible", () => {
   test("la page d'accueil affiche la liste et le panneau de conversation", async ({ page }) => {
     await visit(page, "/");
     await expect(conversationList(page)).toBeVisible();
-    await expect(page.getByRole("region", { name: /Conversation avec/ })).toHaveCount(1);
+    // Sur mobile le panneau de chat n'apparaît qu'après sélection d'une conversation.
+    if (test.info().project.name === "mobile") {
+      await selectConversation(page, "Alice Martin");
+    }
+    await expect(page.getByRole("region", { name: /Conversation avec/ })).toBeVisible();
   });
 });
 
