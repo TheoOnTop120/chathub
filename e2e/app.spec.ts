@@ -10,7 +10,7 @@ function escapeRegExp(value: string): string {
 }
 
 async function visit(page: Page, path: string): Promise<void> {
-  await page.goto(path);
+  await page.goto(path === "/" ? "/discussions" : path);
   await expect(page.locator("main")).toBeVisible();
 }
 
@@ -75,29 +75,39 @@ async function openConversationActions(page: Page, name: string): Promise<Locato
 
 test.describe("navigation et structure accessible", () => {
   const routes = [
-    { path: "/", label: "Discussions" },
-    { path: "/contacts", label: "Contacts" },
-    { path: "/groupes", label: "Groupes" },
-    { path: "/notifications", label: "Notifications" },
-    { path: "/profil", label: "Profil" },
-    { path: "/parametres", label: "Paramètres" },
-    { path: "/route-inexistante", label: "Page introuvable" },
+    { path: "/", heading: "Les conversations", title: "Accueil" },
+    { path: "/discussions", heading: "Discussions", title: "Discussions" },
+    { path: "/contacts", heading: "Contacts", title: "Contacts" },
+    { path: "/groupes", heading: "Groupes", title: "Groupes" },
+    { path: "/notifications", heading: "Notifications", title: "Notifications" },
+    { path: "/profil", heading: "Profil", title: "Profil" },
+    { path: "/parametres", heading: "Paramètres", title: "Paramètres" },
+    { path: "/route-inexistante", heading: "Page introuvable", title: "Page introuvable" },
   ];
 
-  for (const { path, label } of routes) {
+  for (const { path, heading, title } of routes) {
     test(`${path} possède un h1 et un titre de page`, async ({ page }) => {
-      await visit(page, path);
+      await page.goto(path);
+      await expect(page.locator("main")).toBeVisible();
       await expect(page.locator("main h1")).toHaveCount(1);
-      const heading = (await page.locator("main h1").innerText()).trim();
-      expect(heading.toLowerCase()).toContain(label.toLowerCase().split(" ")[0]);
-      await expect.poll(() => page.title()).toContain(label);
+      const actualHeading = (await page.locator("main h1").innerText()).trim();
+      expect(actualHeading.toLowerCase()).toContain(heading.toLowerCase());
+      await expect.poll(() => page.title()).toContain(title);
       await expect.poll(() => page.title()).toContain("ChatHub");
     });
   }
 
-  test("la route /discussions redirige vers la liste", async ({ page }) => {
+  test("la route /discussions ouvre la messagerie", async ({ page }) => {
     await page.goto("/discussions");
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/discussions$/);
+    await expect(conversationList(page)).toBeVisible();
+  });
+
+  test("la page d'accueil mène aux discussions", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Les conversations");
+    await page.getByRole("link", { name: "Ouvrir les discussions" }).click();
+    await expect(page).toHaveURL(/\/discussions$/);
     await expect(conversationList(page)).toBeVisible();
   });
 
@@ -110,7 +120,7 @@ test.describe("navigation et structure accessible", () => {
     await expect(skipLink).toBeFocused();
   });
 
-  test("la page d'accueil affiche la liste et le panneau de conversation", async ({ page }) => {
+  test("la page discussions affiche la liste et le panneau de conversation", async ({ page }) => {
     await visit(page, "/");
     await expect(conversationList(page)).toBeVisible();
     // Sur mobile le panneau de chat n'apparaît qu'après sélection d'une conversation.
@@ -404,7 +414,7 @@ test.describe("contacts, groupes et notifications", () => {
 
     await page.locator(".contact-item", { hasText: "Nina" }).click();
     await page.getByRole("button", { name: "Démarrer une conversation" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/discussions$/);
     await expect(page.getByRole("region", { name: "Conversation avec Nina" })).toBeVisible();
     await sendMessage(page, text);
 

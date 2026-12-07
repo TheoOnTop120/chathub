@@ -26,7 +26,7 @@ export function ContactsPage() {
     const existing = ctx.conversations.find((c) => c.name === contact.name);
     if (existing) {
       ctx.handleSelect(existing.id);
-      navigate("/");
+      navigate("/discussions");
       return;
     }
     const newConv = {
@@ -43,7 +43,7 @@ export function ContactsPage() {
     ctx.setMessages({ ...ctx.messages, [newConv.id]: [] });
     ctx.handleSelect(newConv.id);
     showToast({ type: "success", message: `Conversation avec ${contact.name} créée.` });
-    navigate("/");
+    navigate("/discussions");
   };
 
   return (

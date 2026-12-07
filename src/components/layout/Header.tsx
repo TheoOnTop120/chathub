@@ -59,7 +59,7 @@ export function Header() {
         <div className="top-actions">
           <nav aria-label="Navigation principale">
             <NavLink
-              to="/"
+              to="/discussions"
               end
               className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
             >

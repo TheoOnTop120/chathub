@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ChatPage } from "./pages/ChatPage";
@@ -9,10 +9,12 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { HomePage } from "./pages/HomePage";
 import { LegalPage } from "./components/legal/LegalPage";
 
 const pageTitles: Record<string, string> = {
-  "/": "Discussions",
+  "/": "Accueil",
+  "/discussions": "Discussions",
   "/contacts": "Contacts",
   "/groupes": "Groupes",
   "/notifications": "Notifications",
@@ -39,9 +41,9 @@ export default function App() {
       <RouteTitle />
       <ErrorBoundary>
         <Routes>
+          <Route path="/" element={<HomePage />} />
           <Route element={<AppLayout />}>
-            <Route path="/" element={<ChatPage />} />
-            <Route path="/discussions" element={<Navigate to="/" replace />} />
+            <Route path="/discussions" element={<ChatPage />} />
             <Route path="/contacts" element={<ContactsPage />} />
             <Route path="/groupes" element={<GroupsPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
