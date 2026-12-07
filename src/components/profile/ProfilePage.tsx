@@ -109,7 +109,10 @@ export function ProfilePage({ profile, onUpdate, onBack, showBack }: ProfilePage
             </svg>
           </button>
         )}
-        <h1 className="profile-page__title">Profil</h1>
+        <div className="page-heading">
+          <p className="page-eyebrow">Compte</p>
+          <h1 className="profile-page__title">Profil</h1>
+        </div>
       </header>
 
       <div className="profile-card">

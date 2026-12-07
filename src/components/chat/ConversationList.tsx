@@ -55,6 +55,7 @@ export function ConversationList({
   return (
     <aside className="conv-list" aria-label="Liste des conversations">
       <div className="conv-list__header">
+        <p className="page-eyebrow">Messagerie</p>
         <h2 className="conv-list__title">Discussions</h2>
       </div>
       <div className="conv-list__search">

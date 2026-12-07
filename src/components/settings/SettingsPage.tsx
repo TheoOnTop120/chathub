@@ -139,7 +139,10 @@ export function SettingsPage({
             </svg>
           </button>
         )}
-        <h1 className="settings-page__title">Paramètres</h1>
+        <div className="page-heading">
+          <p className="page-eyebrow">Préférences</p>
+          <h1 className="settings-page__title">Paramètres</h1>
+        </div>
       </header>
 
       <div className="settings-sections">

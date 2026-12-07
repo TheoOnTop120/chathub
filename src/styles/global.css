@@ -78,6 +78,32 @@ h3 {
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
+.page-heading {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.page-heading h1 {
+  font-size: 1.35rem;
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+.page-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--accent-text);
+  font: 500 0.7rem/1 var(--font-mono);
+  text-transform: uppercase;
+}
+.page-eyebrow::before {
+  content: "";
+  width: 18px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.7;
+}
 p {
   margin: 0 0 12px;
 }

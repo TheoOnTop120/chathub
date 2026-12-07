@@ -30,14 +30,34 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
           <span className="logo" aria-hidden="true">
             <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
               <defs>
-                <linearGradient id="ch-g" x1="0" y1="0" x2="1" y2="1">
+                <linearGradient id="tsg" x1="0" y1="0" x2="1" y2="1">
                   <stop offset="0" stopColor="#5eead4" />
                   <stop offset="1" stopColor="#818cf8" />
                 </linearGradient>
               </defs>
-              <rect width="32" height="32" rx="9" fill="url(#ch-g)" />
-              <path d="M9 11h14v3H9zM9 17h9v3H9z" fill="#06141a" fillOpacity=".9" />
-              <circle cx="24" cy="18.5" r="1.4" fill="#5eead4" />
+              <rect width="32" height="32" rx="9" fill="url(#tsg)" />
+              <rect x="7" y="8" width="18" height="7" rx="2.2" fill="#06141a" fillOpacity=".9" />
+              <rect x="7" y="17" width="18" height="7" rx="2.2" fill="#06141a" fillOpacity=".9" />
+              <circle cx="10.8" cy="11.5" r="1.2" fill="#5eead4" />
+              <circle cx="10.8" cy="20.5" r="1.2" fill="#5eead4" />
+              <rect
+                x="14.5"
+                y="10.9"
+                width="7.5"
+                height="1.2"
+                rx=".6"
+                fill="#fff"
+                fillOpacity=".38"
+              />
+              <rect
+                x="14.5"
+                y="19.9"
+                width="7.5"
+                height="1.2"
+                rx=".6"
+                fill="#fff"
+                fillOpacity=".38"
+              />
             </svg>
           </span>
           <span>ChatHub</span>

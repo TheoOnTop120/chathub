@@ -48,7 +48,10 @@ export function NotificationsPage() {
   return (
     <div className="notifications-page">
       <header className="notifications-page__header">
-        <h1>Notifications</h1>
+        <div className="page-heading">
+          <p className="page-eyebrow">Activité</p>
+          <h1>Notifications</h1>
+        </div>
         <div className="notifications-page__actions">
           <button
             type="button"

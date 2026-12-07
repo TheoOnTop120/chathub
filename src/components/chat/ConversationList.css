@@ -30,7 +30,7 @@
   min-height: 40px;
   padding: 0 14px 0 38px;
   border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  border-radius: var(--r-md);
   background: var(--field);
   color: var(--text);
   font: 400 0.9rem/1 var(--font-sans);
