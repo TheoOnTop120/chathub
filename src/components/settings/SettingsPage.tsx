@@ -1,6 +1,4 @@
-import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useTheme } from "../../hooks/useTheme";
-import type { ThemePreference } from "../../hooks/useTheme";
+import { useContext, useEffect, useState } from "react";
 import { Toggle } from "../ui/Toggle";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { IconUser } from "../ui/Icon";
@@ -67,9 +65,7 @@ export function SettingsPage({
   showBack,
   onEditProfile,
 }: SettingsPageProps) {
-  const { preference, setTheme } = useTheme();
   const ctx = useContext(AppContext)!;
-  const themeButtons = useRef<Array<HTMLButtonElement | null>>([]);
 
   const [privacy, setPrivacy] = useState<PrivacySettings>(loadPrivacy);
   const [resetOpen, setResetOpen] = useState(false);
@@ -93,21 +89,6 @@ export function SettingsPage({
       ...preferences,
       notifications: { ...preferences.notifications, ...next },
     });
-
-  const themeOptions: ThemePreference[] = ["dark", "light", "system"];
-
-  const handleThemeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const current = themeOptions.indexOf(preference);
-    let next = current;
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (current + 1) % 3;
-    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (current + 2) % 3;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = 2;
-    else return;
-    event.preventDefault();
-    setTheme(themeOptions[next]);
-    themeButtons.current[next]?.focus();
-  };
 
   const handleReset = () => {
     clearStoredState();
@@ -150,36 +131,6 @@ export function SettingsPage({
           <p className="settings-section__desc">
             Personnalisez l&apos;aspect de l&apos;application.
           </p>
-
-          <div className="settings-group">
-            <span className="settings-group__label">Thème</span>
-            <div
-              className="theme-choices"
-              role="radiogroup"
-              aria-label="Choix du thème"
-              tabIndex={-1}
-              onKeyDown={handleThemeKeyDown}
-            >
-              {themeOptions.map((opt, index) => (
-                <button
-                  key={opt}
-                  ref={(element) => {
-                    themeButtons.current[index] = element;
-                  }}
-                  type="button"
-                  role="radio"
-                  aria-checked={preference === opt}
-                  tabIndex={preference === opt ? 0 : -1}
-                  className={`theme-choice${preference === opt ? " theme-choice--active" : ""}`}
-                  onClick={() => setTheme(opt)}
-                >
-                  {opt === "dark" && "Sombre"}
-                  {opt === "light" && "Clair"}
-                  {opt === "system" && "Système"}
-                </button>
-              ))}
-            </div>
-          </div>
 
           <div className="settings-group">
             <Toggle

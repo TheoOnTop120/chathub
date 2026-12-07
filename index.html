@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#080b10" />
     <meta
       name="description"
@@ -13,24 +13,6 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <script>
-      (function () {
-        var theme = "dark";
-        try {
-          var stored = localStorage.getItem("chathub-theme");
-          if (stored === "light" || stored === "dark" || stored === "system") {
-            theme = stored;
-          }
-          if (theme === "system") {
-            theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-          }
-        } catch (e) {
-          theme = "dark";
-        }
-        document.documentElement.setAttribute("data-theme", theme);
-        document.documentElement.style.colorScheme = theme;
-      })();
-    </script>
   </head>
   <body>
     <div id="root"></div>

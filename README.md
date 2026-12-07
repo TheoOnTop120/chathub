@@ -19,10 +19,9 @@ branchement de l'interface sur cette API reste à faire.
 
 ## Identité visuelle
 
-Interface inspirée de l'identité Theo Server : thème sombre par défaut, thème clair et mode
-« Système » disponibles, fond graphite, surfaces sobres et accent turquoise/indigo
-(`#5eead4` → `#818cf8`). La typographie Geist est auto-hébergée dans `public/fonts` : aucune
-police n'est chargée depuis un service externe.
+Interface inspirée de l'identité Theo Server : thème sombre permanent, fond graphite, surfaces
+sobres et accent turquoise unique. La typographie Geist est auto-hébergée dans `public/fonts` :
+aucune police n'est chargée depuis un service externe.
 
 ## Fonctionnalités
 
@@ -62,7 +61,7 @@ src/
     ErrorBoundary.tsx
   contexts/               # AppContext, ThemeContext, ToastContext
   data/                   # données de démonstration (conversations, messages, etc.)
-  hooks/                  # useTheme, useToast
+  hooks/                  # useToast
   lib/                    # storage.ts (+ storage.test.ts)
   pages/                  # ChatPage, ContactsPage, GroupsPage, NotificationsPage,
                           # ProfilePage, SettingsPage, NotFoundPage
@@ -115,13 +114,12 @@ Deux clés sont utilisées :
   (`version`, `conversations`, `messages`, `profile`, `preferences`, ainsi que les données de
   démonstration persistées selon l'intégration). Les données sont validées à la lecture ; une
   entrée non versionnée (v0) est migrée automatiquement vers v1, une version future est ignorée.
-- `chathub-theme` : préférence de thème (`dark`, `light` ou `system`), indépendante de
-  l'état des discussions.
+- `chathub-privacy` : préférences de confidentialité de la page Paramètres.
 
 Les erreurs d'accès à `localStorage` (quota dépassé, stockage désactivé) sont tolérées :
 l'application continue à fonctionner en mémoire. Le bouton **Réinitialiser les données de
-démonstration** (Paramètres) efface `chathub-state` après confirmation et recharge la page ;
-le thème reste dans `chathub-theme`.
+démonstration** (Paramètres) efface `chathub-state` et `chathub-privacy` après confirmation puis
+recharge la page.
 
 ## PWA
 
@@ -186,7 +184,7 @@ des polices Geist dans `public/fonts/LICENSE-Geist.txt`.
 ## Fonctionnalités réelles vs démonstration
 
 - **Réel et fonctionnel localement** : envoi de messages, réactions, réponses, édition,
-  suppression, recherche, épinglage/archivage, profil, thèmes, préférences d'interface, PWA et
+  suppression, recherche, épinglage/archivage, profil, préférences d'interface, PWA et
   persistance dans le navigateur.
 - **Backend disponible, interface pas encore connectée** : l'API gère l'inscription, les
   sessions, la recherche d'utilisateurs et les conversations privées avec messages persistants.

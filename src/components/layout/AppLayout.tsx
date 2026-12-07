@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
-import { useTheme } from "../../hooks/useTheme";
 import { useToast } from "../../hooks/useToast";
 import { conversations as initialConversations } from "../../data/conversations";
 import { initialMessages } from "../../data/messages";
@@ -44,7 +43,6 @@ function createInitialState(): StoredState {
 }
 
 export function AppLayout() {
-  const { resolved, toggle } = useTheme();
   const { showToast } = useToast();
 
   const [initial] = useState(createInitialState);
@@ -238,7 +236,7 @@ export function AppLayout() {
 
   return (
     <AppContext.Provider value={value}>
-      <Header theme={resolved} onToggleTheme={toggle} />
+      <Header />
       <main className="app__main" id="main-content">
         <Outlet context={{ mobileShowChat }} />
       </main>

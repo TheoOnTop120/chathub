@@ -8,16 +8,9 @@ import {
   IconUser,
   IconSettings,
 } from "../ui/Icon";
-import { ThemeToggle } from "../ui/ThemeToggle";
 import { AppContext } from "../../contexts/AppContext";
-import type { ResolvedTheme } from "../../hooks/useTheme";
 
-interface HeaderProps {
-  theme: ResolvedTheme;
-  onToggleTheme: () => void;
-}
-
-export function Header({ theme, onToggleTheme }: HeaderProps) {
+export function Header() {
   const ctx = useContext(AppContext);
   const unread = ctx?.notifications.filter((n) => !n.read).length ?? 0;
   return (
@@ -117,14 +110,6 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
               <span className="opt">Paramètres</span>
             </NavLink>
           </nav>
-          <div role="group" aria-label="Apparence">
-            <span className="sr-only">
-              {theme === "dark"
-                ? "Thème sombre actif. Activer le bouton pour passer au thème clair."
-                : "Thème clair actif. Activer le bouton pour passer au thème sombre."}
-            </span>
-            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-          </div>
         </div>
       </div>
     </header>

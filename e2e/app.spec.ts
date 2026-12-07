@@ -290,40 +290,13 @@ test.describe("discussions", () => {
   });
 });
 
-test.describe("thème", () => {
-  test("le thème est partagé, persisté et 'system' suit les préférences OS", async ({ page }) => {
+test.describe("apparence", () => {
+  test("le thème sombre est permanent et sans sélecteur", async ({ page }) => {
     await visit(page, "/");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-
-    await page.getByRole("button", { name: "Changer de thème" }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await expect
-      .poll(() => page.evaluate(() => localStorage.getItem("chathub-theme")))
-      .toBe("light");
-
-    await visit(page, "/parametres");
-    await expect(page.getByRole("radio", { name: "Clair" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    await expect(page.getByRole("button", { name: "Changer de thème" })).toHaveCount(0);
     await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-
-    await page.getByRole("radio", { name: "Système" }).click();
-    await expect
-      .poll(() => page.evaluate(() => localStorage.getItem("chathub-theme")))
-      .toBe("system");
-    await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await page.emulateMedia({ colorScheme: "light" });
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-
-    await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await expect(page.getByRole("radio", { name: "Système" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
   });
 });
 
