@@ -59,7 +59,14 @@ export function AppLayout() {
   const [mobileShowChat, setMobileShowChat] = useState(false);
 
   useEffect(() => {
-    saveStoredState({ version: STORAGE_VERSION, conversations, messages, profile, preferences, notifications });
+    void dataService.saveState({
+      version: STORAGE_VERSION,
+      conversations,
+      messages,
+      profile,
+      preferences,
+      notifications,
+    });
   }, [conversations, messages, profile, preferences, notifications]);
 
   useEffect(() => {
@@ -92,9 +99,7 @@ export function AppLayout() {
     }));
     setConversations((prev) =>
       prev.map((c) =>
-        c.id === activeId
-          ? { ...c, lastMessage: text, lastMessageAt: sentAt, unreadCount: 0 }
-          : c,
+        c.id === activeId ? { ...c, lastMessage: text, lastMessageAt: sentAt, unreadCount: 0 } : c,
       ),
     );
   };
