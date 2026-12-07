@@ -519,3 +519,26 @@ test.describe("parcours mobile critique", () => {
     }
   });
 });
+
+test.describe("informations légales", () => {
+  test("les mentions légales affichent l'éditeur et l'hébergeur", async ({ page }) => {
+    await visit(page, "/mentions-legales");
+    await expect(page.getByRole("heading", { level: 1, name: "Mentions légales" })).toBeVisible();
+    const editor = page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "Éditeur du site" }) });
+    await expect(editor).toContainText("Théo Liégeois");
+    await expect(page.getByRole("link", { name: "theo78303@gmail.com" })).toHaveAttribute(
+      "href",
+      "mailto:theo78303@gmail.com",
+    );
+    await expect(page.getByText(/province du Luxembourg/)).toBeVisible();
+  });
+
+  test("la confidentialité décrit le stockage local et le contact", async ({ page }) => {
+    await visit(page, "/confidentialite");
+    await expect(page.getByRole("heading", { level: 1, name: "Confidentialité" })).toBeVisible();
+    await expect(page.getByText(/stockage local/i)).toBeVisible();
+    await expect(page.getByRole("link", { name: "theo78303@gmail.com" })).toBeVisible();
+  });
+});
