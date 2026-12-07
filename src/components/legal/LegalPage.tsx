@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { loadPublicConfig, type PublicConfig } from "../../lib/publicConfig";
-import "./LegalPage.css";
 
 type LegalKind = "mentions" | "confidentialite";
 

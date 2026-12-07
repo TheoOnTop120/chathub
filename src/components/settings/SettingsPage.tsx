@@ -5,7 +5,6 @@ import { IconUser } from "../ui/Icon";
 import { APP_VERSION } from "../../data/profile";
 import { AppContext } from "../../contexts/AppContext";
 import { clearStoredState } from "../../lib/storage";
-import "./SettingsPage.css";
 
 import type { AppPreferences } from "../../types/preferences";
 

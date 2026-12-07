@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { Avatar } from "../ui/Avatar";
 import { useDialogA11y } from "../ui/useDialogA11y";
 import type { UserProfile, AvailabilityStatus } from "../../types/profile";
-import "./ProfilePage.css";
 
 const STATUS_OPTIONS: { value: AvailabilityStatus; label: string }[] = [
   { value: "online", label: "En ligne" },

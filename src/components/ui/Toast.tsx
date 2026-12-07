@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import "./Toast.css";
 import type { ToastType } from "../../contexts/ToastContext";
 import { ToastContext } from "../../contexts/ToastContext";
 

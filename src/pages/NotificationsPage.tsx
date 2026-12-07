@@ -4,7 +4,6 @@ import { AppContext } from "../contexts/AppContext";
 import { useToast } from "../hooks/useToast";
 import { IconBell } from "../components/ui/Icon";
 import type { AppNotification } from "../types/notification";
-import "./NotificationsPage.css";
 
 const typeLabel: Record<string, string> = {
   message: "Message",

@@ -5,7 +5,6 @@ import { MessageBubble } from "./MessageBubble";
 import type { Conversation } from "../../types/conversation";
 import type { Message } from "../../types/message";
 import type { ToastType } from "../../contexts/ToastContext";
-import "./ChatPanel.css";
 
 interface ChatPanelProps {
   conversation: Conversation | null;

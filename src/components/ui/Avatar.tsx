@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import "./Avatar.css";
 
 interface AvatarProps {
   initials: string;

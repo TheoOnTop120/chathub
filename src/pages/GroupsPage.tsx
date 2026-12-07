@@ -4,7 +4,6 @@ import { demoGroups } from "../data/groups";
 import { demoContacts } from "../data/contacts";
 import type { Group } from "../types/group";
 import { Avatar } from "../components/ui/Avatar";
-import "./GroupsPage.css";
 
 const STORAGE_KEY = "chathub-groups";
 

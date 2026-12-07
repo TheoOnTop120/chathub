@@ -1,4 +1,3 @@
-import "./ConfirmDialog.css";
 import { useDialogA11y } from "./useDialogA11y";
 
 interface ConfirmDialogProps {

@@ -2,7 +2,6 @@ import { useCallback, useContext, useEffect, useId, useRef, useState } from "rea
 import { Avatar } from "../ui/Avatar";
 import type { Conversation } from "../../types/conversation";
 import { AppContext } from "../../contexts/AppContext";
-import "./ConversationItem.css";
 
 interface ConversationItemProps {
   conversation: Conversation;

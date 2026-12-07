@@ -1,5 +1,4 @@
 import { useId } from "react";
-import "./Toggle.css";
 
 interface ToggleProps {
   checked: boolean;

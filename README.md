@@ -66,7 +66,7 @@ src/
   pages/                  # ChatPage, ContactsPage, GroupsPage, NotificationsPage,
                           # ProfilePage, SettingsPage, NotFoundPage
   services/               # dataService (accès aux données)
-  styles/                 # tokens CSS et styles globaux
+  styles/global.css       # l'unique feuille de style (sombre, un accent, zéro dégradé)
   test/                   # setup.ts (mocks Vitest)
   types/                  # types partagés
 e2e/                      # specs Playwright

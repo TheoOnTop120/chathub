@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Message } from "../../types/message";
-import "./MessageBubble.css";
 
 interface MessageBubbleProps {
   message: Message;

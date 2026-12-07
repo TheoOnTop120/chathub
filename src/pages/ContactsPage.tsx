@@ -5,7 +5,6 @@ import { AppContext } from "../contexts/AppContext";
 import { useToast } from "../hooks/useToast";
 import { demoContacts } from "../data/contacts";
 import { Avatar } from "../components/ui/Avatar";
-import "./ContactsPage.css";
 import { IconSearch } from "../components/ui/Icon";
 
 export function ContactsPage() {
