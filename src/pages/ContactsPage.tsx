@@ -50,10 +50,7 @@ export function ContactsPage() {
   return (
     <div className="contacts-page">
       <header className="contacts-page__header">
-        <div className="page-heading">
-          <p className="page-eyebrow">Répertoire</p>
-          <h1>Contacts</h1>
-        </div>
+        <h1>Contacts</h1>
       </header>
       <div className="contacts-page__search">
         <IconSearch size={16} className="conv-list__search-icon" />

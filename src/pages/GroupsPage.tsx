@@ -97,10 +97,7 @@ export function GroupsPage() {
   return (
     <div className="groups-page">
       <header className="groups-page__header">
-        <div className="page-heading">
-          <p className="page-eyebrow">Communautés</p>
-          <h1>Groupes</h1>
-        </div>
+        <h1>Groupes</h1>
         <button
           type="button"
           className="btn sm"
