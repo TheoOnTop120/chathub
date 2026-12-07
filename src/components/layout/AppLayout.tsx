@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { Header } from "./Header";
+import { Footer } from "./Footer";
 import { useTheme } from "../../hooks/useTheme";
 import { useToast } from "../../hooks/useToast";
 import { conversations as initialConversations } from "../../data/conversations";
@@ -241,6 +242,7 @@ export function AppLayout() {
       <main className="app__main" id="main-content">
         <Outlet context={{ mobileShowChat }} />
       </main>
+      <Footer />
     </AppContext.Provider>
   );
 }

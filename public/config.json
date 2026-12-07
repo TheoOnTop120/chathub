@@ -1,0 +1,9 @@
+{
+  "siteName": "ChatHub",
+  "ownerName": "À REMPLACER — nom ou raison sociale",
+  "contactEmail": "a-remplacer@example.com",
+  "postalAddress": "À REMPLACER — adresse postale publique, ou chaîne vide",
+  "hostName": "À REMPLACER — hébergeur (ex. auto-hébergement)",
+  "hostAddress": "À REMPLACER — adresse de l'hébergeur",
+  "dataLocation": "Stocké dans le navigateur de l'utilisateur (localStorage)"
+}

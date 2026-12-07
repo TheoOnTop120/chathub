@@ -9,6 +9,7 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { LegalPage } from "./components/legal/LegalPage";
 
 const pageTitles: Record<string, string> = {
   "/": "Discussions",
@@ -17,6 +18,8 @@ const pageTitles: Record<string, string> = {
   "/notifications": "Notifications",
   "/profil": "Profil",
   "/parametres": "Paramètres",
+  "/mentions-legales": "Mentions légales",
+  "/confidentialite": "Confidentialité",
 };
 
 function RouteTitle() {
@@ -44,6 +47,8 @@ export default function App() {
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/profil" element={<ProfilePage />} />
             <Route path="/parametres" element={<SettingsPage />} />
+            <Route path="/mentions-legales" element={<LegalPage kind="mentions" />} />
+            <Route path="/confidentialite" element={<LegalPage kind="confidentialite" />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
