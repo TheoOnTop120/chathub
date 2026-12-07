@@ -36,7 +36,10 @@ async function selectConversation(page: Page, name: string): Promise<void> {
 }
 
 function bubble(page: Page, text: string): Locator {
-  return page.locator(".chat-bubble").filter({ hasText: text });
+  // Cibler le paragraphe exact évite de confondre un message avec une citation qui le reprend.
+  return page.locator(".chat-bubble").filter({
+    has: page.locator("p", { hasText: new RegExp(`^${escapeRegExp(text)}$`) }),
+  });
 }
 
 async function sendMessage(page: Page, text: string): Promise<void> {
@@ -467,7 +470,7 @@ test.describe("contacts, groupes et notifications", () => {
 
   test("le badge du header reflète les notifications non lues", async ({ page }) => {
     await visit(page, "/");
-    const badge = page.getByLabel(/\d+ notifications non lues/);
+    const badge = page.getByText(/\d+ notifications? non lues?/);
     await expect(badge).toBeVisible();
 
     await visit(page, "/notifications");
