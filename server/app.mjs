@@ -48,13 +48,7 @@ function setSessionCookie(response, token, secure) {
 }
 
 function clearSessionCookie(response, secure) {
-  const attributes = [
-    `${SESSION_COOKIE}=`,
-    "Path=/",
-    "HttpOnly",
-    "SameSite=Lax",
-    "Max-Age=0",
-  ];
+  const attributes = [`${SESSION_COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
   if (secure) attributes.push("Secure");
   response.setHeader("Set-Cookie", attributes.join("; "));
 }
@@ -134,7 +128,8 @@ function createRateLimiter() {
       return;
     }
     current.count += 1;
-    if (current.count > maximum) throw new HttpError(429, "Trop de tentatives. Réessayez plus tard.");
+    if (current.count > maximum)
+      throw new HttpError(429, "Trop de tentatives. Réessayez plus tard.");
   };
 }
 
@@ -159,7 +154,9 @@ function createSession(database, userId, response, secureCookie) {
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_DURATION_SECONDS * 1000).toISOString();
   database
-    .prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+    .prepare(
+      "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+    )
     .run(sha256(token), userId, expiresAt, now.toISOString());
   setSessionCookie(response, token, secureCookie);
 }
@@ -187,14 +184,17 @@ function requireUser(database, request) {
 
 function requireMembership(database, conversationId, userId) {
   const member = database
-    .prepare("SELECT 1 AS allowed FROM conversation_members WHERE conversation_id = ? AND user_id = ?")
+    .prepare(
+      "SELECT 1 AS allowed FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
+    )
     .get(conversationId, userId);
   if (!member) throw new HttpError(404, "Conversation introuvable.");
 }
 
 function listConversations(database, userId) {
   const conversations = database
-    .prepare(`
+    .prepare(
+      `
       SELECT c.id, c.name, c.is_group, c.created_at, c.updated_at,
         (SELECT m.body FROM messages m WHERE m.conversation_id = c.id
           ORDER BY m.created_at DESC LIMIT 1) AS last_message,
@@ -208,7 +208,8 @@ function listConversations(database, userId) {
       FROM conversations c
       JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
       ORDER BY c.updated_at DESC
-    `)
+    `,
+    )
     .all(userId, userId, userId);
   const membersQuery = database.prepare(`
     SELECT u.id, u.username, u.display_name AS displayName
@@ -221,7 +222,7 @@ function listConversations(database, userId) {
     const peer = members.find((member) => member.id !== userId);
     return {
       id: conversation.id,
-      name: conversation.is_group ? conversation.name : peer?.displayName ?? "Conversation",
+      name: conversation.is_group ? conversation.name : (peer?.displayName ?? "Conversation"),
       isGroup: Boolean(conversation.is_group),
       members,
       lastMessage: conversation.last_message ?? "",
@@ -246,12 +247,15 @@ function publicMessage(message) {
 }
 
 function createDirectConversation(database, userId, peerId) {
-  if (userId === peerId) throw new HttpError(400, "Impossible de démarrer une conversation avec soi-même.");
+  if (userId === peerId)
+    throw new HttpError(400, "Impossible de démarrer une conversation avec soi-même.");
   if (!database.prepare("SELECT 1 FROM users WHERE id = ?").get(peerId)) {
     throw new HttpError(404, "Utilisateur introuvable.");
   }
 
-  const existing = database.prepare(`
+  const existing = database
+    .prepare(
+      `
     SELECT c.id FROM conversations c
     JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
     JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id = ?
@@ -259,14 +263,19 @@ function createDirectConversation(database, userId, peerId) {
       AND (SELECT COUNT(*) FROM conversation_members all_members
         WHERE all_members.conversation_id = c.id) = 2
     LIMIT 1
-  `).get(userId, peerId);
+  `,
+    )
+    .get(userId, peerId);
   if (existing) return existing.id;
 
   const id = randomUUID();
   const now = isoNow();
   database.exec("BEGIN IMMEDIATE");
   try {
-    database.prepare("INSERT INTO conversations (id, name, is_group, created_at, updated_at) VALUES (?, NULL, 0, ?, ?)")
+    database
+      .prepare(
+        "INSERT INTO conversations (id, name, is_group, created_at, updated_at) VALUES (?, NULL, 0, ?, ?)",
+      )
       .run(id, now, now);
     const insertMember = database.prepare(
       "INSERT INTO conversation_members (conversation_id, user_id, last_read_at) VALUES (?, ?, ?)",
@@ -325,20 +334,28 @@ export function createApiServer({ database, allowedOrigins, secureCookie = false
         limitAuthAttempts(request, email);
 
         if (path === "/api/auth/register") {
-          if (password.length < 12) throw new HttpError(400, "Le mot de passe doit contenir au moins 12 caractères.");
+          if (password.length < 12)
+            throw new HttpError(400, "Le mot de passe doit contenir au moins 12 caractères.");
           const username = requireString(body.username, "Identifiant", 3, 20);
           if (!/^[a-z\d_]+$/i.test(username)) {
-            throw new HttpError(400, "L'identifiant accepte uniquement lettres, chiffres et underscore.");
+            throw new HttpError(
+              400,
+              "L'identifiant accepte uniquement lettres, chiffres et underscore.",
+            );
           }
           const displayName = requireString(body.displayName, "Nom affiché", 1, 60);
           const id = randomUUID();
           const now = isoNow();
           const passwordHash = await hashPassword(password);
           try {
-            database.prepare(`
+            database
+              .prepare(
+                `
               INSERT INTO users (id, email, username, display_name, password_hash, created_at)
               VALUES (?, ?, ?, ?, ?, ?)
-            `).run(id, email, username, displayName, passwordHash, now);
+            `,
+              )
+              .run(id, email, username, displayName, passwordHash, now);
           } catch (error) {
             if (error.errcode === 2067 || /UNIQUE constraint failed/.test(error.message)) {
               throw new HttpError(409, "Cette adresse e-mail ou cet identifiant est déjà utilisé.");
@@ -383,11 +400,15 @@ export function createApiServer({ database, allowedOrigins, secureCookie = false
           return;
         }
         const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
-        const users = database.prepare(`
+        const users = database
+          .prepare(
+            `
           SELECT id, username, display_name AS displayName
           FROM users WHERE id != ? AND (username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')
           ORDER BY display_name COLLATE NOCASE LIMIT 25
-        `).all(user.id, pattern, pattern);
+        `,
+          )
+          .all(user.id, pattern, pattern);
         send(response, 200, { users });
         return;
       }
@@ -411,9 +432,13 @@ export function createApiServer({ database, allowedOrigins, secureCookie = false
       if (method === "POST" && readMatch) {
         const conversationId = decodeURIComponent(readMatch[1]);
         requireMembership(database, conversationId, user.id);
-        database.prepare(`
+        database
+          .prepare(
+            `
           UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ? AND user_id = ?
-        `).run(isoNow(), conversationId, user.id);
+        `,
+          )
+          .run(isoNow(), conversationId, user.id);
         send(response, 200, { ok: true });
         return;
       }
@@ -424,37 +449,54 @@ export function createApiServer({ database, allowedOrigins, secureCookie = false
         requireMembership(database, conversationId, user.id);
         if (method === "GET") {
           const requestedLimit = Number(url.searchParams.get("limit") ?? 50);
-          const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+          const limit = Number.isInteger(requestedLimit)
+            ? Math.min(Math.max(requestedLimit, 1), 100)
+            : 50;
           const before = url.searchParams.get("before");
           const rows = before
-            ? database.prepare(`
+            ? database
+                .prepare(
+                  `
                 SELECT * FROM messages WHERE conversation_id = ? AND created_at < ?
                 ORDER BY created_at DESC LIMIT ?
-              `).all(conversationId, before, limit)
-            : database.prepare(`
+              `,
+                )
+                .all(conversationId, before, limit)
+            : database
+                .prepare(
+                  `
                 SELECT * FROM messages WHERE conversation_id = ?
                 ORDER BY created_at DESC LIMIT ?
-              `).all(conversationId, limit);
+              `,
+                )
+                .all(conversationId, limit);
           send(response, 200, { messages: rows.reverse().map(publicMessage) });
           return;
         }
         if (method === "POST") {
           const body = await readJson(request);
           const text = requireString(body.text, "Message", 1, 5000);
-          const replyTo = body.replyTo == null ? null : requireString(body.replyTo, "Réponse", 1, 64);
+          const replyTo =
+            body.replyTo == null ? null : requireString(body.replyTo, "Réponse", 1, 64);
           if (replyTo) {
-            const parent = database.prepare(
-              "SELECT 1 FROM messages WHERE id = ? AND conversation_id = ?",
-            ).get(replyTo, conversationId);
-            if (!parent) throw new HttpError(400, "Message cité introuvable dans cette conversation.");
+            const parent = database
+              .prepare("SELECT 1 FROM messages WHERE id = ? AND conversation_id = ?")
+              .get(replyTo, conversationId);
+            if (!parent)
+              throw new HttpError(400, "Message cité introuvable dans cette conversation.");
           }
           const id = randomUUID();
           const createdAt = isoNow();
-          database.prepare(`
+          database
+            .prepare(
+              `
             INSERT INTO messages (id, conversation_id, sender_id, body, reply_to, created_at)
             VALUES (?, ?, ?, ?, ?, ?)
-          `).run(id, conversationId, user.id, text, replyTo, createdAt);
-          database.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?")
+          `,
+            )
+            .run(id, conversationId, user.id, text, replyTo, createdAt);
+          database
+            .prepare("UPDATE conversations SET updated_at = ? WHERE id = ?")
             .run(createdAt, conversationId);
           send(response, 201, {
             message: publicMessage(database.prepare("SELECT * FROM messages WHERE id = ?").get(id)),
@@ -469,25 +511,34 @@ export function createApiServer({ database, allowedOrigins, secureCookie = false
         const message = database.prepare("SELECT * FROM messages WHERE id = ?").get(messageId);
         if (!message) throw new HttpError(404, "Message introuvable.");
         requireMembership(database, message.conversation_id, user.id);
-        if (message.sender_id !== user.id) throw new HttpError(403, "Action réservée à l'auteur du message.");
+        if (message.sender_id !== user.id)
+          throw new HttpError(403, "Action réservée à l'auteur du message.");
 
         if (method === "PATCH") {
           const body = await readJson(request);
           const text = requireString(body.text, "Message", 1, 5000);
-          database.prepare("UPDATE messages SET body = ?, edited_at = ? WHERE id = ?")
+          database
+            .prepare("UPDATE messages SET body = ?, edited_at = ? WHERE id = ?")
             .run(text, isoNow(), messageId);
           send(response, 200, {
-            message: publicMessage(database.prepare("SELECT * FROM messages WHERE id = ?").get(messageId)),
+            message: publicMessage(
+              database.prepare("SELECT * FROM messages WHERE id = ?").get(messageId),
+            ),
           });
           return;
         }
         if (method === "DELETE") {
           database.prepare("DELETE FROM messages WHERE id = ?").run(messageId);
-          const latest = database.prepare(`
+          const latest = database
+            .prepare(
+              `
             SELECT created_at FROM messages WHERE conversation_id = ?
             ORDER BY created_at DESC LIMIT 1
-          `).get(message.conversation_id);
-          database.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?")
+          `,
+            )
+            .get(message.conversation_id);
+          database
+            .prepare("UPDATE conversations SET updated_at = ? WHERE id = ?")
             .run(latest?.created_at ?? isoNow(), message.conversation_id);
           send(response, 200, { ok: true });
           return;

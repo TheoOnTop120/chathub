@@ -8,14 +8,7 @@ import jsxA11y from "eslint-plugin-jsx-a11y";
 
 export default tseslint.config(
   {
-    ignores: [
-      "dist",
-      "dev-dist",
-      "node_modules",
-      "public",
-      "test-results",
-      "playwright-report",
-    ],
+    ignores: ["dist", "dev-dist", "node_modules", "public", "test-results", "playwright-report"],
   },
   {
     files: ["**/*.{ts,tsx}"],

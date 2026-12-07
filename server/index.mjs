@@ -11,9 +11,7 @@ const secureCookie = process.env.COOKIE_SECURE === "true";
 const port = Number(process.env.PORT ?? 3001);
 const host = process.env.HOST ?? "127.0.0.1";
 
-const server = createServer(
-  createApiServer({ database, allowedOrigins, secureCookie }),
-);
+const server = createServer(createApiServer({ database, allowedOrigins, secureCookie }));
 
 server.listen(port, host, () => {
   console.log(`ChatHub API listening on http://${host}:${port}`);

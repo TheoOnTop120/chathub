@@ -150,9 +150,7 @@ function migrate(raw: unknown): StoredState | null {
     messages[key] = validated;
   }
   const notifications = Array.isArray(raw.notifications)
-    ? raw.notifications
-        .map(validateNotification)
-        .filter((n): n is AppNotification => n !== null)
+    ? raw.notifications.map(validateNotification).filter((n): n is AppNotification => n !== null)
     : [...demoNotifications];
   return {
     version: STORAGE_VERSION,
