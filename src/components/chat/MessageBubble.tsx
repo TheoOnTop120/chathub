@@ -28,7 +28,12 @@ export function MessageBubble({
   const [editText, setEditText] = useState(message.text);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const editRef = useRef<HTMLInputElement>(null);
   const menuId = useId();
+
+  useEffect(() => {
+    if (editing) editRef.current?.focus();
+  }, [editing]);
 
   const replyTarget = message.replyTo ? messages.find((m) => m.id === message.replyTo) : undefined;
 
@@ -102,18 +107,18 @@ export function MessageBubble({
               setEditing(false);
             }
           }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              cancelEdit();
-            }
-          }}
         >
           <input
+            ref={editRef}
             type="text"
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
-            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                cancelEdit();
+              }
+            }}
             aria-label="Modifier le message"
           />
           <button type="submit" className="msg-edit__btn" aria-label="Enregistrer la modification">
@@ -172,6 +177,7 @@ export function MessageBubble({
           id={menuId}
           className="msg-menu"
           role="menu"
+          tabIndex={-1}
           aria-label="Actions du message"
           onKeyDown={handleMenuKeyDown}
         >

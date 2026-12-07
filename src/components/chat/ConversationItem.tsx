@@ -168,6 +168,7 @@ export function ConversationItem({
           id={menuId}
           className="conv-menu"
           role="menu"
+          tabIndex={-1}
           aria-label="Actions de la conversation"
           onKeyDown={handleMenuKeyDown}
         >

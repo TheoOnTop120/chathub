@@ -32,11 +32,14 @@ export function ConfirmDialog({
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      onClick={(e) => {
-        // Un clic sur l'overlay annule l'action, il ne la confirme jamais.
-        if (e.target === e.currentTarget) onCancel();
-      }}
     >
+      <button
+        type="button"
+        className="confirm-overlay__backdrop"
+        tabIndex={-1}
+        aria-label="Fermer la fenêtre"
+        onClick={onCancel}
+      />
       <div className="confirm-dialog">
         <h3 id={titleId} className="confirm-dialog__title">
           {title}

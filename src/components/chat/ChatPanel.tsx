@@ -192,7 +192,7 @@ export function ChatPanel({
             )}
             {showTyping && (
               <div className="chat-typing" role="status">
-                <span className="sr-only">En train d'écrire</span>
+                <span className="sr-only">En train d’écrire</span>
                 <span aria-hidden="true" />
                 <span aria-hidden="true" />
                 <span aria-hidden="true" />
