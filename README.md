@@ -58,8 +58,9 @@ src/
     profile/              # formulaire de profil
     settings/             # préférences et paramètres
     ui/                   # Avatar, icônes, toggles, toasts, dialogue de confirmation
+    legal/                # pages Mentions légales et Confidentialité
     ErrorBoundary.tsx
-  contexts/               # AppContext, ToastContext
+  contexts/               # AppContext, ThemeContext, ToastContext
   data/                   # données de démonstration (conversations, messages, etc.)
   hooks/                  # useTheme, useToast
   lib/                    # storage.ts (+ storage.test.ts)
@@ -70,6 +71,9 @@ src/
   test/                   # setup.ts (mocks Vitest)
   types/                  # types partagés
 e2e/                      # specs Playwright
+docker/                   # configuration Nginx du conteneur
+Dockerfile                # image de production
+THIRD_PARTY_NOTICES.md    # licences des dépendances
 .github/workflows/ci.yml  # intégration continue
 public/                   # polices, icônes et manifeste PWA
 dev-dist/                 # artefacts PWA générés en développement
@@ -131,81 +135,53 @@ sont précachés pour un fonctionnement hors ligne après la première visite.
 - L'installation se fait via le menu du navigateur (« Installer l'application ») et nécessite
   HTTPS ou `localhost`.
 
-## Déploiement statique
+## Déploiement Docker sur le serveur Theo
 
-`npm run build` produit un dossier `dist/` entièrement statique, à servir derrière un serveur web.
-Comme l'application utilise `BrowserRouter`, toutes les routes inconnues du serveur doivent être
-réécrites vers `index.html` (le routage est ensuite géré côté client).
+L'instance publique est servie en mode démonstration sur
+**https://chathub.theoserver.duckdns.org**.
 
-Exemple Nginx :
+- Le `Dockerfile` construit l'application (`npm ci`, `npm run build`) puis la sert avec Nginx
+  alpine. Le service worker PWA est généré pendant le build.
+- Le conteneur `chathub-web` n'expose **aucun port sur l'hôte** : il est uniquement accessible
+  depuis le réseau Docker `nginx-proxy-manager_default`, avec l'alias `chathub-web`.
+- Nginx Proxy Manager termine TLS avec le certificat wildcard `*.theoserver.duckdns.org`, force
+  le HTTPS (301) et applique HSTS. La configuration est ajoutée dans
+  `/data/nginx/custom/http.conf` du conteneur `nginx-proxy-manager` (une sauvegarde
+  `http.conf.bak-chathub` est conservée).
+- Les en-têtes `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` et
+  `Permissions-Policy` sont ajoutés par Nginx dans le conteneur.
+- Le système de fichiers du conteneur est en lecture seule, avec uniquement les répertoires
+  temporaires Nginx en `tmpfs` et les capacités minimales (`CHOWN`, `SETUID`, `SETGID`).
 
-```nginx
-limit_req_zone $binary_remote_addr zone=chathub_auth:10m rate=10r/m;
+Dossier de déploiement : `/home/theo7/chathub` (fichier `docker-compose.yml` et dossier `config`).
 
-server {
-    listen 80;
-  server_name chat.theoserver.duckdns.org;
-    root /var/www/chathub;
-    index index.html;
-
-  location ^~ /api/auth/ {
-    limit_req zone=chathub_auth burst=20 nodelay;
-    proxy_pass http://127.0.0.1:3001;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-  }
-
-  location ^~ /api/ {
-    proxy_pass http://127.0.0.1:3001;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-  }
-
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-
-    location ~* \.(js|css|png|svg|woff2)$ {
-        expires 1y;
-        add_header Cache-Control "public, immutable";
-    }
-
-    location = /sw.js {
-        add_header Cache-Control "no-cache";
-    }
-}
+```bash
+cd /home/theo7/chathub
+docker compose up -d --build     # construire l'image et (re)démarrer le service
+docker compose logs -f web       # journaux
+docker compose ps                # état et healthcheck
 ```
 
-Installer une version Node.js 22.13 ou supérieure sur Ubuntu, construire l'interface (`npm ci`
-puis `npm run build`) et servir `dist/` depuis `/var/www/chathub`. L'API doit tourner comme
-service système sous un utilisateur dédié, avec un répertoire de base de données persistant et
-accessible en écriture. Exemple de variables de lancement :
+Toute modification du code source est publiée en reconstruisant l'image. Les informations légales
+sont lues au runtime depuis `/config.json` : éditer `/home/theo7/chathub/config/config.json`
+suffit, sans rebuild.
 
-```sh
-HOST=127.0.0.1 \
-PORT=3001 \
-DATABASE_PATH=/var/lib/chathub/chathub.sqlite \
-COOKIE_SECURE=true \
-CORS_ORIGINS=https://chat.theoserver.duckdns.org \
-npm run api
-```
-
-Configurer HTTPS dans Nginx/Certbot; le cookie de session est `HttpOnly`, `SameSite=Lax` et
-`Secure` en production. L'API expose `GET /api/health`, inscription/connexion/déconnexion,
-recherche d'utilisateurs, création de conversations privées et lecture/envoi/édition/suppression
-de messages. Les messages sont persistés dans SQLite; les mots de passe sont dérivés avec
-`scrypt`, et seuls les condensats des jetons de session sont stockés.
+L'API Node/SQLite (`server/`) n'est **pas déployée** sur ce domaine : l'instance publique est la
+démonstration autonome. Si elle est activée plus tard, elle devra écouter sur `127.0.0.1`,
+avec `COOKIE_SECURE=true`, `CORS_ORIGINS=https://chathub.theoserver.duckdns.org` et un proxy
+`/api/` dédié.
 
 La CI (`.github/workflows/ci.yml`) s'exécute sur chaque `push` et `pull_request` : `npm ci`,
 lint, vérification Prettier, tests unitaires et API, installation de Chromium, tests E2E puis
-build.
-Le dépôt est un dépôt Git local ordinaire : `main` est la branche stable et `develop` la branche
-de développement. Les livraisons se font dans ce dépôt ; la CI ne pousse aucun commit et ne
-déploie rien automatiquement.
+build. `main` est la branche stable et `develop` la branche de développement ; la CI ne déploie
+rien automatiquement.
+
+## Informations légales
+
+Les pages « Mentions légales » et « Confidentialité » sont accessibles depuis le pied de page.
+Leurs contenus sont renseignés dans `config/config.json` (déploiement) ou `public/config.json`
+(développement). La liste des licences tierces est dans `THIRD_PARTY_NOTICES.md`, et la licence
+des polices Geist dans `public/fonts/LICENSE-Geist.txt`.
 
 ## Fonctionnalités réelles vs démonstration
 
@@ -242,5 +218,5 @@ déploie rien automatiquement.
 ## Navigateurs
 
 Dernières versions de Chromium/Chrome, Edge, Firefox et Safari. Les tests automatisés
-Playwright ciblent Chromium, en viewport desktop et mobile (iPhone 13). Le programme
+Playwright ciblent Chromium, en viewport desktop et mobile (Pixel 5). Le programme
 d'installation PWA dépend des capacités du navigateur et du système.
