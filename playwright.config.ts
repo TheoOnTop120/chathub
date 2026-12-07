@@ -21,8 +21,9 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
+      // Appareil Chromium avec tactile : évite d'exiger WebKit en CI.
       name: "mobile",
-      use: { ...devices["iPhone 13"] },
+      use: { ...devices["Pixel 5"] },
     },
   ],
   webServer: {
