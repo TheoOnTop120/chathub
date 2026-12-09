@@ -44,6 +44,26 @@ Les anciennes routes de la démonstration (`/discussions`, `/connexion`, `/inscr
 - `vite-plugin-pwa` / Workbox pour le manifeste et le service worker
 - Vitest + Testing Library, Playwright (desktop et mobile), ESLint + Prettier
 
+## Structure
+
+```
+src/
+  main.tsx                 # point d'entrée, importe l'unique feuille de style
+  App.tsx                  # les quatre routes
+  pages/                   # HomePage, AppPage, AdminPage
+  components/
+    legal/LegalPage.tsx    # contenu légal partagé
+    ui/                    # icônes et dialogues de confirmation
+  services/apiClient.ts    # toutes les requêtes /api
+  lib/publicConfig.ts      # informations légales lues au runtime
+  styles/app.css           # unique feuille de style, sections commentées
+server/
+  index.mjs                # démarrage, bootstrap du compte admin depuis l'env
+  app.mjs                  # routes API, sessions et autorisations
+  db.mjs                   # schéma SQLite et migrations
+e2e/app.spec.ts            # parcours desktop et mobile
+```
+
 ## Commandes
 
 ```bash
@@ -74,8 +94,10 @@ Variables d'environnement du backend : `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `PORT`, 
 - Mots de passe hachés avec `scrypt` + sel aléatoire ; comparaison en temps constant.
 - Limitation des tentatives de connexion (10 par défaut, fenêtre de 15 minutes).
 - Contrôle de l'origine (`CORS_ORIGINS`) et API accessible uniquement via le proxy `/api/`.
-- HTTPS forcé et HSTS via Nginx Proxy Manager ; conteneur web en lecture seule, capacités
-  minimales et journaux rotatés.
+- HTTPS forcé et HSTS via Nginx Proxy Manager ; en-têtes `X-Frame-Options` et `Referrer-Policy`
+  ajoutés aussi par l'API (défense en profondeur).
+- Conteneurs en lecture seule, capacités minimales, `/tmp` en `tmpfs` pour l'API, healthchecks et
+  journaux rotatés. Le volume SQLite est le seul dossier modifiable de l'API.
 
 ## Déploiement
 

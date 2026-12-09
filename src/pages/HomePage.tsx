@@ -2,8 +2,6 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError, apiClient } from "../services/apiClient";
 import { IconMessage, IconUsersGroup } from "../components/ui/Icon";
-import "../styles/home.css";
-import "../styles/account.css";
 
 const previewConversations = [
   {

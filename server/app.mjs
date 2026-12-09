@@ -285,7 +285,8 @@ function publicMessage(message) {
 function createDirectConversation(database, userId, peerId) {
   if (userId === peerId)
     throw new HttpError(400, "Impossible de démarrer une conversation avec soi-même.");
-  if (!database.prepare("SELECT 1 FROM users WHERE id = ?").get(peerId)) {
+  const peer = database.prepare("SELECT is_active FROM users WHERE id = ?").get(peerId);
+  if (!peer || !peer.is_active) {
     throw new HttpError(404, "Utilisateur introuvable.");
   }
 
@@ -351,6 +352,8 @@ export function createApiServer({
   return async function handleRequest(request, response) {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("X-Frame-Options", "DENY");
+    response.setHeader("Referrer-Policy", "no-referrer");
 
     try {
       const origin = request.headers.origin;
@@ -514,8 +517,11 @@ export function createApiServer({
             const role =
               body.role === undefined ? target.role : requireString(body.role, "Rôle", 1, 10);
             if (!["user", "admin"].includes(role)) throw new HttpError(400, "Rôle invalide.");
+            if (body.isActive !== undefined && typeof body.isActive !== "boolean") {
+              throw new HttpError(400, "Statut actif invalide.");
+            }
             const isActive =
-              body.isActive === undefined ? Boolean(target.is_active) : Boolean(body.isActive);
+              body.isActive === undefined ? Boolean(target.is_active) : body.isActive;
             if (isEnvAdmin(target) && (role !== "admin" || !isActive)) {
               throw new HttpError(400, "Le compte administrateur ne peut pas être modifié.");
             }
@@ -642,7 +648,8 @@ export function createApiServer({
           .prepare(
             `
           SELECT id, username, display_name AS displayName
-          FROM users WHERE id != ? AND (username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')
+          FROM users WHERE id != ? AND is_active = 1
+            AND (username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')
           ORDER BY display_name COLLATE NOCASE LIMIT 25
         `,
           )

@@ -11,8 +11,6 @@ import {
   type ApiMember,
   type ApiUser,
 } from "../services/apiClient";
-import "../styles/home.css";
-import "../styles/dashboard.css";
 
 function displayTime(value: string): string {
   return new Date(value).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });

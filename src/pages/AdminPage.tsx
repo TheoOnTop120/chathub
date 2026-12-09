@@ -10,8 +10,6 @@ import {
   type ApiAdminUser,
   type ApiSummary,
 } from "../services/apiClient";
-import "../styles/home.css";
-import "../styles/admin.css";
 
 type Tab = "overview" | "users" | "conversations";
 
