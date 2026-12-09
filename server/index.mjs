@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { bootstrapAdminUser, createApiServer } from "./app.mjs";
+import { createApiServer } from "./app.mjs";
 import { openDatabase } from "./db.mjs";
 
 const database = openDatabase();
@@ -10,22 +10,8 @@ const allowedOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:5173")
 const secureCookie = process.env.COOKIE_SECURE === "true";
 const port = Number(process.env.PORT ?? 3002);
 const host = process.env.HOST ?? "127.0.0.1";
-const adminEmail = process.env.ADMIN_EMAIL ?? "";
 
-if (adminEmail && process.env.ADMIN_PASSWORD) {
-  const admin = await bootstrapAdminUser({
-    database,
-    email: adminEmail,
-    password: process.env.ADMIN_PASSWORD,
-  });
-  console.log(`Compte administrateur prêt : ${admin.email}`);
-} else {
-  console.warn("ADMIN_EMAIL et ADMIN_PASSWORD absents : l'administration est désactivée.");
-}
-
-const server = createServer(
-  createApiServer({ database, allowedOrigins, secureCookie, adminEmail }),
-);
+const server = createServer(createApiServer({ database, allowedOrigins, secureCookie }));
 
 server.listen(port, host, () => {
   console.log(`ChatHub API listening on http://${host}:${port}`);

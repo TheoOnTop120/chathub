@@ -3,9 +3,6 @@ export interface ApiUser {
   email: string;
   username: string;
   displayName: string;
-  role: "user" | "admin";
-  isActive: boolean;
-  mustChangePassword: boolean;
   createdAt: string;
 }
 
@@ -37,31 +34,6 @@ export interface ApiMessage {
   editedAt: string | null;
 }
 
-export type ApiAdminUser = ApiUser;
-
-export interface ApiAdminConversation {
-  id: string;
-  name: string;
-  isGroup: boolean;
-  memberCount: number;
-  messageCount: number;
-  lastMessage: string;
-  lastMessageAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ApiAdminMessage extends ApiMessage {
-  senderName: string;
-}
-
-export interface ApiSummary {
-  users: number;
-  activeUsers: number;
-  conversations: number;
-  messages: number;
-}
-
 export class ApiError extends Error {
   readonly status: number;
 
@@ -83,7 +55,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers,
     credentials: "include",
   });
-  const payload = (await response.json().catch(() => null)) as { error?: string } | T | null;
+  const payload = (await response.json().catch(() => null)) as
+    | { error?: string }
+    | T
+    | null;
 
   if (!response.ok) {
     const message =
@@ -97,6 +72,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const apiClient = {
+  register(values: { email: string; username: string; displayName: string; password: string }) {
+    return request<{ user: ApiUser }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(values),
+    });
+  },
   login(values: { email: string; password: string }) {
     return request<{ user: ApiUser }>("/auth/login", {
       method: "POST",
@@ -108,12 +89,6 @@ export const apiClient = {
   },
   currentUser() {
     return request<{ user: ApiUser }>("/auth/me");
-  },
-  changePassword(currentPassword: string, newPassword: string) {
-    return request<{ ok: boolean }>("/auth/change-password", {
-      method: "POST",
-      body: JSON.stringify({ currentPassword, newPassword }),
-    });
   },
   searchUsers(query: string) {
     return request<{ users: ApiMember[] }>(`/users?q=${encodeURIComponent(query)}`);
@@ -138,68 +113,10 @@ export const apiClient = {
       { method: "POST", body: JSON.stringify({ text }) },
     );
   },
-  editMessage(messageId: string, text: string) {
-    return request<{ message: ApiMessage }>(`/messages/${encodeURIComponent(messageId)}`, {
-      method: "PATCH",
-      body: JSON.stringify({ text }),
-    });
-  },
-  deleteMessage(messageId: string) {
-    return request<{ ok: boolean }>(`/messages/${encodeURIComponent(messageId)}`, {
-      method: "DELETE",
-    });
-  },
   markConversationRead(conversationId: string) {
-    return request<{ ok: boolean }>(`/conversations/${encodeURIComponent(conversationId)}/read`, {
-      method: "POST",
-    });
-  },
-
-  adminSummary() {
-    return request<ApiSummary>("/admin/summary");
-  },
-  adminUsers(query = "") {
-    return request<{ users: ApiAdminUser[] }>(`/admin/users?q=${encodeURIComponent(query)}`);
-  },
-  adminCreateUser(values: { email: string; username: string; displayName: string }) {
-    return request<{ user: ApiAdminUser; temporaryPassword: string }>("/admin/users", {
-      method: "POST",
-      body: JSON.stringify(values),
-    });
-  },
-  adminUpdateUser(id: string, values: { role?: "user" | "admin"; isActive?: boolean }) {
-    return request<{ user: ApiAdminUser }>(`/admin/users/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify(values),
-    });
-  },
-  adminDeleteUser(id: string) {
-    return request<{ ok: boolean }>(`/admin/users/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-  },
-  adminResetPassword(id: string) {
-    return request<{ temporaryPassword: string }>(
-      `/admin/users/${encodeURIComponent(id)}/reset-password`,
+    return request<{ ok: boolean }>(
+      `/conversations/${encodeURIComponent(conversationId)}/read`,
       { method: "POST" },
     );
-  },
-  adminConversations() {
-    return request<{ conversations: ApiAdminConversation[] }>("/admin/conversations");
-  },
-  adminMessages(conversationId: string) {
-    return request<{ messages: ApiAdminMessage[] }>(
-      `/admin/conversations/${encodeURIComponent(conversationId)}/messages`,
-    );
-  },
-  adminDeleteConversation(id: string) {
-    return request<{ ok: boolean }>(`/admin/conversations/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-  },
-  adminDeleteMessage(id: string) {
-    return request<{ ok: boolean }>(`/admin/messages/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
   },
 };
