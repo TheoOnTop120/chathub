@@ -150,10 +150,9 @@ function adminPublicUser(user) {
   };
 }
 
-function createRateLimiter() {
+function createRateLimiter(maximum = 10) {
   const attempts = new Map();
   const windowMs = 15 * 60 * 1000;
-  const maximum = 10;
 
   return (request, identity) => {
     const key = `${request.socket.remoteAddress ?? "unknown"}:${identity}`;
@@ -335,7 +334,10 @@ export function createApiServer({
 }) {
   if (!database) throw new TypeError("database is required");
   const origins = new Set(allowedOrigins ?? DEFAULT_ORIGINS);
-  const limitAuthAttempts = createRateLimiter();
+  const configuredLimit = Number(process.env.AUTH_RATE_LIMIT_MAX ?? 10);
+  const limitAuthAttempts = createRateLimiter(
+    Number.isInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 10,
+  );
   const adminIdentity = adminEmail.trim().toLowerCase();
 
   function requireAdmin(request) {

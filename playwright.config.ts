@@ -38,6 +38,7 @@ export default defineConfig({
         COOKIE_SECURE: "false",
         ADMIN_EMAIL: "admin@chathub.test",
         ADMIN_PASSWORD: "mot-de-passe-admin-de-test-2026",
+        AUTH_RATE_LIMIT_MAX: "200",
       },
     },
     {
