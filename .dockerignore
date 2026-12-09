@@ -6,5 +6,6 @@ dev-dist
 test-results
 playwright-report
 e2e
-server
+.env
+.env.*
 *.log
