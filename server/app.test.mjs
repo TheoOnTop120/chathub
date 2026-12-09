@@ -4,158 +4,350 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createApiServer } from "./app.mjs";
+import { bootstrapAdminUser, createApiServer } from "./app.mjs";
 import { openDatabase } from "./db.mjs";
 
-test("accounts can start private conversations and exchange persisted messages", async () => {
+const ADMIN_EMAIL = "admin@chathub.test";
+const ADMIN_PASSWORD = "mot-de-passe-admin-suffisamment-long";
+const ORIGIN = "http://localhost:5173";
+
+async function setup() {
   const directory = mkdtempSync(join(tmpdir(), "chathub-api-"));
   const database = openDatabase(join(directory, "test.sqlite"));
+  await bootstrapAdminUser({ database, email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
   const server = createServer(
     createApiServer({
       database,
-      allowedOrigins: ["http://localhost:5173"],
+      allowedOrigins: [ORIGIN],
       secureCookie: true,
+      adminEmail: ADMIN_EMAIL,
     }),
   );
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const baseUrl = `http://127.0.0.1:${address.port}`;
 
-  try {
-    await new Promise((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
+  const call = (path, { method = "GET", cookie, body, origin = ORIGIN } = {}) =>
+    fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        ...(origin ? { Origin: origin } : {}),
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    const address = server.address();
-    assert.ok(address && typeof address !== "string");
-    const baseUrl = `http://127.0.0.1:${address.port}`;
 
-    const call = (path, { method = "GET", cookie, body, origin = "http://localhost:5173" } = {}) =>
-      fetch(`${baseUrl}${path}`, {
-        method,
-        headers: {
-          ...(origin ? { Origin: origin } : {}),
-          ...(cookie ? { Cookie: cookie } : {}),
-          ...(body ? { "Content-Type": "application/json" } : {}),
-        },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
+  async function login(email, password) {
+    const response = await call("/api/auth/login", { method: "POST", body: { email, password } });
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    return { response, data: await response.json(), cookie };
+  }
 
-    const anonymous = await call("/api/conversations");
-    assert.equal(anonymous.status, 401);
-
-    const register = async (account) => {
-      const response = await call("/api/auth/register", { method: "POST", body: account });
-      const cookie = response.headers.get("set-cookie")?.split(";")[0];
-      assert.ok(cookie);
-      assert.match(response.headers.get("set-cookie"), /HttpOnly/);
-      assert.match(response.headers.get("set-cookie"), /Secure/);
-      return { response, data: await response.json(), cookie };
-    };
-
-    const alice = await register({
-      email: "alice@example.org",
-      username: "alice",
-      displayName: "Alice Martin",
-      password: "  a sufficiently long password  ",
-    });
-    assert.equal(alice.response.status, 201);
-    assert.equal(alice.data.user.email, "alice@example.org");
-
-    const bob = await register({
-      email: "bob@example.org",
-      username: "bobby",
-      displayName: "Bob Martin",
-      password: "another sufficiently long password",
-    });
-    assert.equal(bob.response.status, 201);
-
-    const duplicate = await call("/api/auth/register", {
+  async function createAccount(adminCookie, overrides = {}) {
+    const suffix = Math.random().toString(36).slice(2, 9);
+    const response = await call("/api/admin/users", {
       method: "POST",
+      cookie: adminCookie,
       body: {
-        email: "ALICE@example.org",
-        username: "alice2",
-        displayName: "Alice Duplicate",
-        password: "a sufficiently long password",
+        email: `user-${suffix}@example.org`,
+        username: `user_${suffix}`,
+        displayName: `Utilisateur ${suffix}`,
+        ...overrides,
       },
     });
-    assert.equal(duplicate.status, 409);
+    return { response, data: await response.json() };
+  }
 
-    const searchResponse = await call("/api/users?q=bob", { cookie: alice.cookie });
-    const search = await searchResponse.json();
-    assert.equal(search.users[0].id, bob.data.user.id);
-    assert.equal("email" in search.users[0], false);
+  return {
+    call,
+    login,
+    createAccount,
+    async close() {
+      await new Promise((resolve) => server.close(resolve));
+      database.close();
+      rmSync(directory, { recursive: true, force: true });
+    },
+  };
+}
 
-    const startResponse = await call("/api/conversations/direct", {
+test("the admin creates accounts and users choose their final password", async () => {
+  const api = await setup();
+  try {
+    const anonymous = await api.call("/api/conversations");
+    assert.equal(anonymous.status, 401);
+
+    const publicRegistration = await api.call("/api/auth/register", {
+      method: "POST",
+      body: { email: "free@example.org", password: "a sufficiently long password" },
+    });
+    assert.equal(publicRegistration.status, 404);
+
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    assert.equal(admin.response.status, 200);
+    assert.equal(admin.data.user.role, "admin");
+    assert.equal(admin.data.user.mustChangePassword, false);
+    assert.match(admin.response.headers.get("set-cookie"), /HttpOnly/);
+    assert.match(admin.response.headers.get("set-cookie"), /Secure/);
+
+    const created = await api.createAccount(admin.cookie);
+    assert.equal(created.response.status, 201);
+    assert.ok(created.data.temporaryPassword.length >= 12);
+    assert.equal(created.data.user.mustChangePassword, true);
+    assert.equal(created.data.user.role, "user");
+
+    const duplicate = await api.createAccount(admin.cookie, {
+      email: created.data.user.email,
+      username: "another_name",
+    });
+    assert.equal(duplicate.response.status, 409);
+
+    const firstLogin = await api.login(created.data.user.email, created.data.temporaryPassword);
+    assert.equal(firstLogin.response.status, 200);
+
+    const me = await api.call("/api/auth/me", { cookie: firstLogin.cookie });
+    assert.equal((await me.json()).user.mustChangePassword, true);
+
+    const wrongCurrent = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: firstLogin.cookie,
+      body: { currentPassword: "pas-le-bon", newPassword: "a brand new long password" },
+    });
+    assert.equal(wrongCurrent.status, 401);
+
+    const short = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: firstLogin.cookie,
+      body: {
+        currentPassword: created.data.temporaryPassword,
+        newPassword: "trop-court",
+      },
+    });
+    assert.equal(short.status, 400);
+
+    const changed = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: firstLogin.cookie,
+      body: {
+        currentPassword: created.data.temporaryPassword,
+        newPassword: "mon-nouveau-mot-de-passe-2026",
+      },
+    });
+    assert.equal(changed.status, 200);
+
+    const afterChange = await api.call("/api/auth/me", { cookie: firstLogin.cookie });
+    assert.equal((await afterChange.json()).user.mustChangePassword, false);
+    assert.equal(
+      (await api.login(created.data.user.email, created.data.temporaryPassword)).response.status,
+      401,
+    );
+    assert.equal(
+      (await api.login(created.data.user.email, "mon-nouveau-mot-de-passe-2026")).response.status,
+      200,
+    );
+  } finally {
+    await api.close();
+  }
+});
+
+test("private conversations are persisted and moderated by the admin", async () => {
+  const api = await setup();
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const aliceAccount = await api.createAccount(admin.cookie);
+    const bobAccount = await api.createAccount(admin.cookie, {
+      username: `bob_${Math.random().toString(36).slice(2, 9)}`,
+      displayName: "Bob Test",
+    });
+    const strangerAccount = await api.createAccount(admin.cookie);
+    const alice = await api.login(
+      aliceAccount.data.user.email,
+      aliceAccount.data.temporaryPassword,
+    );
+    const bob = await api.login(bobAccount.data.user.email, bobAccount.data.temporaryPassword);
+    const stranger = await api.login(
+      strangerAccount.data.user.email,
+      strangerAccount.data.temporaryPassword,
+    );
+
+    const search = await api.call("/api/users?q=bob", { cookie: alice.cookie });
+    const found = await search.json();
+    assert.equal(found.users[0].id, bobAccount.data.user.id);
+    assert.equal("email" in found.users[0], false);
+
+    const started = await api.call("/api/conversations/direct", {
       method: "POST",
       cookie: alice.cookie,
-      body: { userId: bob.data.user.id },
+      body: { userId: bobAccount.data.user.id },
     });
-    assert.equal(startResponse.status, 201);
-    const { conversation } = await startResponse.json();
+    assert.equal(started.status, 201);
+    const { conversation } = await started.json();
     assert.equal(conversation.members.length, 2);
 
-    const duplicateStart = await call("/api/conversations/direct", {
-      method: "POST",
-      cookie: alice.cookie,
-      body: { userId: bob.data.user.id },
-    });
-    assert.equal((await duplicateStart.json()).conversation.id, conversation.id);
-
-    const sendResponse = await call(`/api/conversations/${conversation.id}/messages`, {
+    const sent = await api.call(`/api/conversations/${conversation.id}/messages`, {
       method: "POST",
       cookie: alice.cookie,
       body: { text: "Bonjour Bob" },
     });
-    assert.equal(sendResponse.status, 201);
-    const { message } = await sendResponse.json();
-    assert.equal(message.senderId, alice.data.user.id);
+    assert.equal(sent.status, 201);
+    const { message } = await sent.json();
 
-    const bobMessages = await call(`/api/conversations/${conversation.id}/messages`, {
+    const bobMessages = await api.call(`/api/conversations/${conversation.id}/messages`, {
       cookie: bob.cookie,
     });
     assert.equal((await bobMessages.json()).messages[0].text, "Bonjour Bob");
 
-    const editResponse = await call(`/api/messages/${message.id}`, {
-      method: "PATCH",
-      cookie: alice.cookie,
-      body: { text: "Bonjour Bob !" },
-    });
-    const edited = await editResponse.json();
-    assert.equal(editResponse.status, 200);
-    assert.equal(edited.message.text, "Bonjour Bob !");
-    assert.ok(edited.message.editedAt);
-
-    const stranger = await register({
-      email: "stranger@example.org",
-      username: "stranger",
-      displayName: "Stranger",
-      password: "a third sufficiently long password",
-    });
-    const privateMessages = await call(`/api/conversations/${conversation.id}/messages`, {
+    const privateMessages = await api.call(`/api/conversations/${conversation.id}/messages`, {
       cookie: stranger.cookie,
     });
     assert.equal(privateMessages.status, 404);
 
-    const logout = await call("/api/auth/logout", { method: "POST", cookie: alice.cookie });
-    assert.equal(logout.status, 200);
-    const me = await call("/api/auth/me", { cookie: alice.cookie });
-    assert.equal(me.status, 401);
-
-    const login = await call("/api/auth/login", {
-      method: "POST",
-      body: { email: "alice@example.org", password: "  a sufficiently long password  " },
+    const edited = await api.call(`/api/messages/${message.id}`, {
+      method: "PATCH",
+      cookie: alice.cookie,
+      body: { text: "Bonjour Bob !" },
     });
-    assert.equal(login.status, 200);
+    assert.equal((await edited.json()).message.text, "Bonjour Bob !");
 
-    const wrongPassword = await call("/api/auth/login", {
-      method: "POST",
-      body: { email: "alice@example.org", password: "incorrect password" },
+    const summary = await api.call("/api/admin/summary", { cookie: admin.cookie });
+    assert.equal((await summary.json()).messages, 1);
+
+    const moderation = await api.call("/api/admin/conversations", { cookie: admin.cookie });
+    const conversationList = (await moderation.json()).conversations;
+    assert.equal(conversationList.length, 1);
+    assert.equal(conversationList[0].messageCount, 1);
+    assert.match(conversationList[0].name, /Utilisateur/);
+
+    const adminMessages = await api.call(`/api/admin/conversations/${conversation.id}/messages`, {
+      cookie: admin.cookie,
     });
-    assert.equal(wrongPassword.status, 401);
+    assert.equal(
+      (await adminMessages.json()).messages[0].senderName,
+      aliceAccount.data.user.displayName,
+    );
 
-    const forbiddenOrigin = await call("/api/health", { origin: "https://bad.example" });
-    assert.equal(forbiddenOrigin.status, 403);
+    assert.equal(
+      (
+        await api.call(`/api/admin/messages/${message.id}`, {
+          method: "DELETE",
+          cookie: admin.cookie,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await api.call(`/api/admin/conversations/${conversation.id}`, {
+          method: "DELETE",
+          cookie: admin.cookie,
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await api.call("/api/admin/summary", { cookie: admin.cookie })).status, 200);
   } finally {
-    await new Promise((resolve) => server.close(resolve));
-    database.close();
-    rmSync(directory, { recursive: true, force: true });
+    await api.close();
+  }
+});
+
+test("only the environment admin can access the admin area and manage accounts", async () => {
+  const api = await setup();
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const member = await api.createAccount(admin.cookie);
+    const user = await api.login(member.data.user.email, member.data.temporaryPassword);
+
+    assert.equal((await api.call("/api/admin/users", { cookie: user.cookie })).status, 403);
+
+    const promoted = await api.call(`/api/admin/users/${member.data.user.id}`, {
+      method: "PATCH",
+      cookie: admin.cookie,
+      body: { role: "admin" },
+    });
+    assert.equal((await promoted.json()).user.role, "admin");
+    assert.equal((await api.call("/api/admin/summary", { cookie: user.cookie })).status, 403);
+
+    const disabled = await api.call(`/api/admin/users/${member.data.user.id}`, {
+      method: "PATCH",
+      cookie: admin.cookie,
+      body: { isActive: false },
+    });
+    assert.equal(disabled.status, 200);
+    assert.equal((await api.call("/api/auth/me", { cookie: user.cookie })).status, 401);
+    assert.equal(
+      (await api.login(member.data.user.email, member.data.temporaryPassword)).response.status,
+      403,
+    );
+
+    const enabled = await api.call(`/api/admin/users/${member.data.user.id}`, {
+      method: "PATCH",
+      cookie: admin.cookie,
+      body: { isActive: true },
+    });
+    assert.equal(enabled.status, 200);
+
+    const reset = await api.call(`/api/admin/users/${member.data.user.id}/reset-password`, {
+      method: "POST",
+      cookie: admin.cookie,
+    });
+    const resetData = await reset.json();
+    assert.equal(reset.status, 200);
+    assert.equal(
+      (await api.login(member.data.user.email, member.data.temporaryPassword)).response.status,
+      401,
+    );
+    assert.equal(
+      (await api.login(member.data.user.email, resetData.temporaryPassword)).response.status,
+      200,
+    );
+
+    const self = (await api.call("/api/admin/users", { cookie: admin.cookie })).json();
+    const adminId = (await self).users.find((item) => item.email === ADMIN_EMAIL).id;
+    assert.equal(
+      (
+        await api.call(`/api/admin/users/${adminId}`, {
+          method: "PATCH",
+          cookie: admin.cookie,
+          body: { isActive: false },
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await api.call(`/api/admin/users/${adminId}`, {
+          method: "DELETE",
+          cookie: admin.cookie,
+        })
+      ).status,
+      400,
+    );
+
+    assert.equal(
+      (
+        await api.call(`/api/admin/users/${member.data.user.id}`, {
+          method: "DELETE",
+          cookie: admin.cookie,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await api.login(member.data.user.email, resetData.temporaryPassword)).response.status,
+      401,
+    );
+
+    const forbiddenOrigin = await api.call("/api/health", { origin: "https://bad.example" });
+    assert.equal(forbiddenOrigin.status, 403);
+
+    const logout = await api.call("/api/auth/logout", { method: "POST", cookie: admin.cookie });
+    assert.equal(logout.status, 200);
+    assert.equal((await api.call("/api/auth/me", { cookie: admin.cookie })).status, 401);
+  } finally {
+    await api.close();
   }
 });

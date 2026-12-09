@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "api": "node server/index.mjs",
-    "api:watch": "node --watch server/index.mjs",
+    "api": "node --env-file-if-exists=.env server/index.mjs",
+    "api:watch": "node --watch --env-file-if-exists=.env server/index.mjs",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",

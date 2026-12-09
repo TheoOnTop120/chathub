@@ -32,7 +32,13 @@ export default defineConfig({
       url: "http://127.0.0.1:3002/api/health",
       reuseExistingServer: !isCI,
       timeout: 60_000,
-      env: { PORT: "3002", DATABASE_PATH: ":memory:", COOKIE_SECURE: "false" },
+      env: {
+        PORT: "3002",
+        DATABASE_PATH: ":memory:",
+        COOKIE_SECURE: "false",
+        ADMIN_EMAIL: "admin@chathub.test",
+        ADMIN_PASSWORD: "mot-de-passe-admin-de-test-2026",
+      },
     },
     {
       command: "npm run dev",

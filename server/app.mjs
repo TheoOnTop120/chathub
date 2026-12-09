@@ -110,6 +110,42 @@ function publicUser(user) {
     email: user.email,
     username: user.username,
     displayName: user.display_name,
+    role: user.role,
+    isActive: Boolean(user.is_active),
+    mustChangePassword: Boolean(user.must_change_password),
+    createdAt: user.created_at,
+  };
+}
+
+function generateTemporaryPassword() {
+  return randomBytes(18).toString("base64url");
+}
+
+function validateNewAccount(body) {
+  const email = requireString(body.email, "Adresse e-mail", 3, 254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpError(400, "Adresse e-mail invalide.");
+  }
+  const username = requireString(body.username, "Identifiant", 3, 20);
+  if (!/^[a-z\d_]+$/i.test(username)) {
+    throw new HttpError(400, "L'identifiant accepte uniquement lettres, chiffres et underscore.");
+  }
+  return {
+    email,
+    username,
+    displayName: requireString(body.displayName, "Nom affiché", 1, 60),
+  };
+}
+
+function adminPublicUser(user) {
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    displayName: user.display_name,
+    role: user.role,
+    isActive: Boolean(user.is_active),
+    mustChangePassword: Boolean(user.must_change_password),
     createdAt: user.created_at,
   };
 }
@@ -173,7 +209,8 @@ function currentUser(database, request) {
     database.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
     return null;
   }
-  return database.prepare("SELECT * FROM users WHERE id = ?").get(session.user_id) ?? null;
+  const user = database.prepare("SELECT * FROM users WHERE id = ?").get(session.user_id);
+  return user && user.is_active ? user : null;
 }
 
 function requireUser(database, request) {
@@ -290,10 +327,24 @@ function createDirectConversation(database, userId, peerId) {
   }
 }
 
-export function createApiServer({ database, allowedOrigins, secureCookie = false }) {
+export function createApiServer({
+  database,
+  allowedOrigins,
+  secureCookie = false,
+  adminEmail = "",
+}) {
   if (!database) throw new TypeError("database is required");
   const origins = new Set(allowedOrigins ?? DEFAULT_ORIGINS);
   const limitAuthAttempts = createRateLimiter();
+  const adminIdentity = adminEmail.trim().toLowerCase();
+
+  function requireAdmin(request) {
+    const user = requireUser(database, request);
+    if (!adminIdentity || user.email.toLowerCase() !== adminIdentity) {
+      throw new HttpError(403, "Accès réservé à l'administrateur.");
+    }
+    return user;
+  }
 
   return async function handleRequest(request, response) {
     response.setHeader("Cache-Control", "no-store");
@@ -324,7 +375,7 @@ export function createApiServer({ database, allowedOrigins, secureCookie = false
         return;
       }
 
-      if (method === "POST" && (path === "/api/auth/register" || path === "/api/auth/login")) {
+      if (method === "POST" && path === "/api/auth/login") {
         const body = await readJson(request);
         const email = requireString(body.email, "Adresse e-mail", 3, 254).toLowerCase();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -333,44 +384,10 @@ export function createApiServer({ database, allowedOrigins, secureCookie = false
         const password = requirePassword(body.password);
         limitAuthAttempts(request, email);
 
-        if (path === "/api/auth/register") {
-          if (password.length < 12)
-            throw new HttpError(400, "Le mot de passe doit contenir au moins 12 caractères.");
-          const username = requireString(body.username, "Identifiant", 3, 20);
-          if (!/^[a-z\d_]+$/i.test(username)) {
-            throw new HttpError(
-              400,
-              "L'identifiant accepte uniquement lettres, chiffres et underscore.",
-            );
-          }
-          const displayName = requireString(body.displayName, "Nom affiché", 1, 60);
-          const id = randomUUID();
-          const now = isoNow();
-          const passwordHash = await hashPassword(password);
-          try {
-            database
-              .prepare(
-                `
-              INSERT INTO users (id, email, username, display_name, password_hash, created_at)
-              VALUES (?, ?, ?, ?, ?, ?)
-            `,
-              )
-              .run(id, email, username, displayName, passwordHash, now);
-          } catch (error) {
-            if (error.errcode === 2067 || /UNIQUE constraint failed/.test(error.message)) {
-              throw new HttpError(409, "Cette adresse e-mail ou cet identifiant est déjà utilisé.");
-            }
-            throw error;
-          }
-          const user = database.prepare("SELECT * FROM users WHERE id = ?").get(id);
-          createSession(database, id, response, secureCookie);
-          send(response, 201, { user: publicUser(user) });
-          return;
-        }
-
         const user = database.prepare("SELECT * FROM users WHERE email = ?").get(email);
         const valid = await verifyPassword(password, user?.password_hash);
         if (!valid || !user) throw new HttpError(401, "Adresse e-mail ou mot de passe incorrect.");
+        if (!user.is_active) throw new HttpError(403, "Ce compte est désactivé.");
         createSession(database, user.id, response, secureCookie);
         send(response, 200, { user: publicUser(user) });
         return;
@@ -386,11 +403,230 @@ export function createApiServer({ database, allowedOrigins, secureCookie = false
         return;
       }
 
+      if (path === "/api/auth/register") {
+        throw new HttpError(404, "Route introuvable.");
+      }
+
       const user = requireUser(database, request);
+
+      if (method === "POST" && path === "/api/auth/change-password") {
+        const body = await readJson(request);
+        const currentPassword = requirePassword(body.currentPassword);
+        const newPassword = requirePassword(body.newPassword);
+        if (newPassword.length < 12)
+          throw new HttpError(400, "Le nouveau mot de passe doit contenir au moins 12 caractères.");
+        if (!(await verifyPassword(currentPassword, user.password_hash)))
+          throw new HttpError(401, "Mot de passe actuel incorrect.");
+        database
+          .prepare("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?")
+          .run(await hashPassword(newPassword), user.id);
+        send(response, 200, { ok: true });
+        return;
+      }
 
       if (method === "GET" && path === "/api/auth/me") {
         send(response, 200, { user: publicUser(user) });
         return;
+      }
+
+      if (path.startsWith("/api/admin/")) {
+        requireAdmin(request);
+        const isEnvAdmin = (target) => target.email.toLowerCase() === adminIdentity;
+
+        if (method === "GET" && path === "/api/admin/summary") {
+          const count = (sql) => database.prepare(sql).get().value;
+          send(response, 200, {
+            users: count("SELECT COUNT(*) AS value FROM users"),
+            activeUsers: count("SELECT COUNT(*) AS value FROM users WHERE is_active = 1"),
+            conversations: count("SELECT COUNT(*) AS value FROM conversations"),
+            messages: count("SELECT COUNT(*) AS value FROM messages"),
+          });
+          return;
+        }
+
+        if (method === "GET" && path === "/api/admin/users") {
+          const query = (url.searchParams.get("q") ?? "").trim();
+          const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+          const users = database
+            .prepare(
+              `
+            SELECT id, email, username, display_name, role, is_active,
+              must_change_password, created_at
+            FROM users
+            WHERE ? = '' OR email LIKE ? ESCAPE '\\' OR username LIKE ? ESCAPE '\\'
+              OR display_name LIKE ? ESCAPE '\\'
+            ORDER BY created_at DESC LIMIT 200
+          `,
+            )
+            .all(query, pattern, pattern, pattern);
+          send(response, 200, { users: users.map(adminPublicUser) });
+          return;
+        }
+
+        if (method === "POST" && path === "/api/admin/users") {
+          const { email, username, displayName } = validateNewAccount(await readJson(request));
+          const temporaryPassword = generateTemporaryPassword();
+          const id = randomUUID();
+          const passwordHash = await hashPassword(temporaryPassword);
+          try {
+            database
+              .prepare(
+                `
+              INSERT INTO users (id, email, username, display_name, password_hash,
+                role, is_active, must_change_password, created_at)
+              VALUES (?, ?, ?, ?, ?, 'user', 1, 1, ?)
+            `,
+              )
+              .run(id, email, username, displayName, passwordHash, isoNow());
+          } catch (error) {
+            if (error.errcode === 2067 || /UNIQUE constraint failed/.test(error.message)) {
+              throw new HttpError(409, "Cette adresse e-mail ou cet identifiant est déjà utilisé.");
+            }
+            throw error;
+          }
+          send(response, 201, {
+            user: adminPublicUser(database.prepare("SELECT * FROM users WHERE id = ?").get(id)),
+            temporaryPassword,
+          });
+          return;
+        }
+
+        const userMatch = path.match(/^\/api\/admin\/users\/([^/]+)(?:\/(reset-password))?$/);
+        if (userMatch) {
+          const targetId = decodeURIComponent(userMatch[1]);
+          const target = database.prepare("SELECT * FROM users WHERE id = ?").get(targetId);
+          if (!target) throw new HttpError(404, "Utilisateur introuvable.");
+
+          if (method === "POST" && userMatch[2] === "reset-password") {
+            const temporaryPassword = generateTemporaryPassword();
+            database
+              .prepare("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?")
+              .run(await hashPassword(temporaryPassword), targetId);
+            database.prepare("DELETE FROM sessions WHERE user_id = ?").run(targetId);
+            send(response, 200, { temporaryPassword });
+            return;
+          }
+
+          if (method === "PATCH" && !userMatch[2]) {
+            const body = await readJson(request);
+            const role =
+              body.role === undefined ? target.role : requireString(body.role, "Rôle", 1, 10);
+            if (!["user", "admin"].includes(role)) throw new HttpError(400, "Rôle invalide.");
+            const isActive =
+              body.isActive === undefined ? Boolean(target.is_active) : Boolean(body.isActive);
+            if (isEnvAdmin(target) && (role !== "admin" || !isActive)) {
+              throw new HttpError(400, "Le compte administrateur ne peut pas être modifié.");
+            }
+            database
+              .prepare("UPDATE users SET role = ?, is_active = ? WHERE id = ?")
+              .run(role, isActive ? 1 : 0, targetId);
+            if (!isActive) database.prepare("DELETE FROM sessions WHERE user_id = ?").run(targetId);
+            send(response, 200, {
+              user: adminPublicUser(
+                database.prepare("SELECT * FROM users WHERE id = ?").get(targetId),
+              ),
+            });
+            return;
+          }
+
+          if (method === "DELETE" && !userMatch[2]) {
+            if (isEnvAdmin(target)) {
+              throw new HttpError(400, "Le compte administrateur ne peut pas être supprimé.");
+            }
+            database.prepare("DELETE FROM users WHERE id = ?").run(targetId);
+            send(response, 200, { ok: true });
+            return;
+          }
+        }
+
+        if (method === "GET" && path === "/api/admin/conversations") {
+          const conversations = database
+            .prepare(
+              `
+            SELECT c.id, c.name, c.is_group, c.created_at, c.updated_at,
+              (SELECT COUNT(*) FROM conversation_members cm WHERE cm.conversation_id = c.id)
+                AS member_count,
+              (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id)
+                AS message_count,
+              (SELECT m.body FROM messages m WHERE m.conversation_id = c.id
+                ORDER BY m.created_at DESC LIMIT 1) AS last_message,
+              (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id
+                ORDER BY m.created_at DESC LIMIT 1) AS last_message_at
+            FROM conversations c ORDER BY c.updated_at DESC LIMIT 200
+          `,
+            )
+            .all();
+          const membersQuery = database.prepare(`
+            SELECT u.display_name AS displayName FROM conversation_members cm
+            JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ?
+            ORDER BY u.display_name COLLATE NOCASE
+          `);
+          send(response, 200, {
+            conversations: conversations.map((conversation) => ({
+              id: conversation.id,
+              name: conversation.is_group
+                ? (conversation.name ?? "Groupe")
+                : membersQuery
+                    .all(conversation.id)
+                    .map((member) => member.displayName)
+                    .join(" · "),
+              isGroup: Boolean(conversation.is_group),
+              memberCount: conversation.member_count,
+              messageCount: conversation.message_count,
+              lastMessage: conversation.last_message ?? "",
+              lastMessageAt: conversation.last_message_at,
+              createdAt: conversation.created_at,
+              updatedAt: conversation.updated_at,
+            })),
+          });
+          return;
+        }
+
+        const adminMessagesMatch = path.match(/^\/api\/admin\/conversations\/([^/]+)\/messages$/);
+        if (method === "GET" && adminMessagesMatch) {
+          const conversationId = decodeURIComponent(adminMessagesMatch[1]);
+          if (!database.prepare("SELECT 1 FROM conversations WHERE id = ?").get(conversationId)) {
+            throw new HttpError(404, "Conversation introuvable.");
+          }
+          const messages = database
+            .prepare(
+              `
+            SELECT m.*, u.display_name AS sender_name FROM messages m
+            JOIN users u ON u.id = m.sender_id
+            WHERE m.conversation_id = ? ORDER BY m.created_at ASC LIMIT 500
+          `,
+            )
+            .all(conversationId);
+          send(response, 200, {
+            messages: messages.map((message) => ({
+              ...publicMessage(message),
+              senderName: message.sender_name,
+            })),
+          });
+          return;
+        }
+
+        const adminConversationMatch = path.match(/^\/api\/admin\/conversations\/([^/]+)$/);
+        if (method === "DELETE" && adminConversationMatch) {
+          const conversationId = decodeURIComponent(adminConversationMatch[1]);
+          const result = database
+            .prepare("DELETE FROM conversations WHERE id = ?")
+            .run(conversationId);
+          if (!result.changes) throw new HttpError(404, "Conversation introuvable.");
+          send(response, 200, { ok: true });
+          return;
+        }
+
+        const adminMessageMatch = path.match(/^\/api\/admin\/messages\/([^/]+)$/);
+        if (method === "DELETE" && adminMessageMatch) {
+          const messageId = decodeURIComponent(adminMessageMatch[1]);
+          const result = database.prepare("DELETE FROM messages WHERE id = ?").run(messageId);
+          if (!result.changes) throw new HttpError(404, "Message introuvable.");
+          send(response, 200, { ok: true });
+          return;
+        }
+
+        throw new HttpError(404, "Route administrateur introuvable.");
       }
 
       if (method === "GET" && path === "/api/users") {
@@ -555,4 +791,51 @@ export function createApiServer({ database, allowedOrigins, secureCookie = false
       send(response, 500, { error: "Erreur interne du serveur." });
     }
   };
+}
+
+/**
+ * Crée (ou resynchronise) le compte administrateur défini par l'environnement.
+ * Le mot de passe de l'env reste la source de vérité : il est réappliqué à chaque démarrage.
+ */
+export async function bootstrapAdminUser({ database, email, password }) {
+  const adminEmail = requireString(email, "ADMIN_EMAIL", 3, 254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+    throw new Error("ADMIN_EMAIL invalide.");
+  }
+  const adminPassword = requirePassword(password);
+  if (adminPassword.length < 12) {
+    throw new Error("ADMIN_PASSWORD doit contenir au moins 12 caractères.");
+  }
+
+  const passwordHash = await hashPassword(adminPassword);
+  const existing = database.prepare("SELECT * FROM users WHERE email = ?").get(adminEmail);
+  if (existing) {
+    database
+      .prepare(
+        "UPDATE users SET password_hash = ?, role = 'admin', is_active = 1, must_change_password = 0 WHERE id = ?",
+      )
+      .run(passwordHash, existing.id);
+    return publicUser(database.prepare("SELECT * FROM users WHERE id = ?").get(existing.id));
+  }
+
+  let username = (adminEmail.split("@")[0] ?? "admin")
+    .toLowerCase()
+    .replace(/[^a-z\d_]/g, "_")
+    .slice(0, 20);
+  if (username.length < 3) username = "admin";
+  if (database.prepare("SELECT 1 FROM users WHERE username = ?").get(username)) {
+    username = `${username.slice(0, 14)}_${randomBytes(2).toString("hex")}`;
+  }
+
+  const id = randomUUID();
+  database
+    .prepare(
+      `
+    INSERT INTO users (id, email, username, display_name, password_hash,
+      role, is_active, must_change_password, created_at)
+    VALUES (?, ?, ?, 'Administrateur', ?, 'admin', 1, 0, ?)
+  `,
+    )
+    .run(id, adminEmail, username, passwordHash, isoNow());
+  return publicUser(database.prepare("SELECT * FROM users WHERE id = ?").get(id));
 }

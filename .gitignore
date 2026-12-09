@@ -23,6 +23,11 @@ dist-ssr
 *.sln
 *.sw?
 
+# Local secrets (see .env.example)
+.env
+.env.*
+!.env.example
+
 # PWA dev
 dev-dist/
 

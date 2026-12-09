@@ -17,6 +17,9 @@ export function openDatabase(filename = process.env.DATABASE_PATH ?? "./data/cha
       username TEXT NOT NULL UNIQUE COLLATE NOCASE,
       display_name TEXT NOT NULL,
       password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0, 1)),
       created_at TEXT NOT NULL
     );
 
@@ -58,6 +61,23 @@ export function openDatabase(filename = process.env.DATABASE_PATH ?? "./data/cha
     CREATE INDEX IF NOT EXISTS messages_conversation_time
       ON messages(conversation_id, created_at DESC);
   `);
+
+  // Migration des bases déjà créées avant l'ajout des champs de gestion des comptes.
+  const userColumns = new Set(
+    database
+      .prepare("PRAGMA table_info(users)")
+      .all()
+      .map((row) => row.name),
+  );
+  if (!userColumns.has("role")) {
+    database.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
+  }
+  if (!userColumns.has("is_active")) {
+    database.exec("ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1");
+  }
+  if (!userColumns.has("must_change_password")) {
+    database.exec("ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0");
+  }
 
   return database;
 }
