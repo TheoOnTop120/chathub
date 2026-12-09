@@ -8,7 +8,7 @@ const allowedOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:5173")
   .map((origin) => origin.trim())
   .filter(Boolean);
 const secureCookie = process.env.COOKIE_SECURE === "true";
-const port = Number(process.env.PORT ?? 3001);
+const port = Number(process.env.PORT ?? 3002);
 const host = process.env.HOST ?? "127.0.0.1";
 
 const server = createServer(createApiServer({ database, allowedOrigins, secureCookie }));

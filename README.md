@@ -84,7 +84,7 @@ dist/                     # build de production (généré)
 ```bash
 npm ci                   # installer exactement les dépendances du lockfile
 npm run dev              # serveur de développement (http://localhost:5173)
-npm run api              # API Node (http://127.0.0.1:3001)
+npm run api              # API Node (http://127.0.0.1:3002)
 npm run api:watch        # API avec redémarrage automatique
 npm run test:api         # tests d'intégration de l'API (Node 22.13+)
 npm run build            # vérification TypeScript puis build de production

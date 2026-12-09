@@ -26,10 +26,19 @@ export default defineConfig({
       use: { ...devices["Pixel 5"] },
     },
   ],
-  webServer: {
-    command: "npm run dev",
-    url: baseURL,
-    reuseExistingServer: true,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      command: "npm run api",
+      url: "http://127.0.0.1:3002/api/health",
+      reuseExistingServer: !isCI,
+      timeout: 60_000,
+      env: { PORT: "3002", DATABASE_PATH: ":memory:", COOKIE_SECURE: "false" },
+    },
+    {
+      command: "npm run dev",
+      url: baseURL,
+      reuseExistingServer: true,
+      timeout: 60_000,
+    },
+  ],
 });

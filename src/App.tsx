@@ -10,11 +10,16 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { HomePage } from "./pages/HomePage";
+import { AuthPage } from "./pages/AuthPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { LegalPage } from "./components/legal/LegalPage";
 
 const pageTitles: Record<string, string> = {
   "/": "Accueil",
   "/discussions": "Discussions",
+  "/inscription": "Créer un compte",
+  "/connexion": "Connexion",
+  "/dashboard": "Mon espace",
   "/contacts": "Contacts",
   "/groupes": "Groupes",
   "/notifications": "Notifications",
@@ -42,6 +47,9 @@ export default function App() {
       <ErrorBoundary>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/inscription" element={<AuthPage mode="register" />} />
+          <Route path="/connexion" element={<AuthPage mode="login" />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
           <Route element={<AppLayout />}>
             <Route path="/discussions" element={<ChatPage />} />
             <Route path="/contacts" element={<ContactsPage />} />

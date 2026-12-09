@@ -76,6 +76,8 @@ async function openConversationActions(page: Page, name: string): Promise<Locato
 test.describe("navigation et structure accessible", () => {
   const routes = [
     { path: "/", heading: "Les conversations", title: "Accueil" },
+    { path: "/inscription", heading: "Créer votre compte", title: "Créer un compte" },
+    { path: "/connexion", heading: "Content de vous revoir", title: "Connexion" },
     { path: "/discussions", heading: "Discussions", title: "Discussions" },
     { path: "/contacts", heading: "Contacts", title: "Contacts" },
     { path: "/groupes", heading: "Groupes", title: "Groupes" },
@@ -106,9 +108,14 @@ test.describe("navigation et structure accessible", () => {
   test("la page d'accueil mène aux discussions", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Les conversations");
-    await page.getByRole("link", { name: "Ouvrir les discussions" }).click();
-    await expect(page).toHaveURL(/\/discussions$/);
-    await expect(conversationList(page)).toBeVisible();
+    await page.getByRole("link", { name: "Créer mon compte" }).click();
+    await expect(page).toHaveURL(/\/inscription$/);
+  });
+
+  test("le dashboard protège les comptes non connectés", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/connexion$/);
+    await expect(page.getByRole("heading", { name: "Content de vous revoir" })).toBeVisible();
   });
 
   test("un lien d'évitement vers le contenu est présent et focusable", async ({ page }) => {
@@ -128,6 +135,75 @@ test.describe("navigation et structure accessible", () => {
       await selectConversation(page, "Alice Martin");
     }
     await expect(page.getByRole("region", { name: /Conversation avec/ })).toBeVisible();
+  });
+});
+
+test.describe("comptes et dashboard API", () => {
+  function makeAccount() {
+    const token = `${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
+    const username = `u${token}`.slice(0, 20);
+    return {
+      username,
+      displayName: `Compte ${token.slice(-6)}`,
+      email: `${token}@example.test`,
+      password: "Une phrase secrète assez longue 2026",
+    };
+  }
+
+  async function register(page: Page, account: ReturnType<typeof makeAccount>) {
+    await page.goto("/inscription");
+    await page.getByLabel("Nom affiché").fill(account.displayName);
+    await page.getByLabel("Identifiant").fill(account.username);
+    await page.getByLabel("Adresse e-mail").fill(account.email);
+    await page.getByLabel("Mot de passe").fill(account.password);
+    await page.getByRole("button", { name: "Créer mon compte" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(
+      page.getByRole("heading", { name: `Bonjour, ${account.displayName}` }),
+    ).toBeVisible();
+  }
+
+  async function login(page: Page, account: ReturnType<typeof makeAccount>) {
+    await page.goto("/connexion");
+    await page.getByLabel("Adresse e-mail").fill(account.email);
+    await page.getByLabel("Mot de passe").fill(account.password);
+    await page.getByRole("button", { name: "Se connecter" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(
+      page.getByRole("heading", { name: `Bonjour, ${account.displayName}` }),
+    ).toBeVisible();
+  }
+
+  test("un compte peut être créé, déconnecté puis reconnecté", async ({ page }) => {
+    const account = makeAccount();
+    await register(page, account);
+    await expect(page.getByText(`@${account.username} · ${account.email}`)).toBeVisible();
+
+    await page.getByRole("button", { name: "Déconnexion" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await login(page, account);
+  });
+
+  test("deux comptes peuvent échanger un message privé persistant", async ({ page }) => {
+    const alice = makeAccount();
+    const bob = makeAccount();
+    const message = `Message privé ${Date.now()}`;
+
+    await register(page, alice);
+    await page.getByRole("button", { name: "Déconnexion" }).click();
+    await register(page, bob);
+    await page.getByLabel("Rechercher un pseudo ou un nom").fill(alice.username);
+    await page.getByRole("button", { name: "Chercher" }).click();
+    const results = page.getByRole("list", { name: "Résultats de recherche" });
+    await expect(results.getByText(alice.displayName)).toBeVisible();
+    await results.getByRole("button", { name: "Écrire" }).click();
+    await page.getByLabel("Votre message").fill(message);
+    await page.getByRole("button", { name: "Envoyer" }).click();
+    await expect(page.locator(".dashboard-message").getByText(message)).toBeVisible();
+
+    await page.getByRole("button", { name: "Déconnexion" }).click();
+    await login(page, alice);
+    await expect(page.locator(".dashboard-message").getByText(message)).toBeVisible();
   });
 });
 
