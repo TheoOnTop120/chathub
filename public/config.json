@@ -5,5 +5,5 @@
   "postalAddress": "",
   "hostName": "Auto-hébergement — Théo Liégeois",
   "hostAddress": "Serveur Ubuntu situé en Belgique, province du Luxembourg",
-  "dataLocation": "Stocké dans le navigateur de l'utilisateur (localStorage)"
+  "dataLocation": "Préférences d'interface dans le navigateur ; comptes et messages sur le serveur"
 }
