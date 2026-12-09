@@ -1,15 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { loadPublicConfig, type PublicConfig } from "../../lib/publicConfig";
+import "../../styles/home.css";
+import "../../styles/legal.css";
 
-type LegalKind = "mentions" | "confidentialite";
-
-const titles: Record<LegalKind, string> = {
-  mentions: "Mentions légales",
-  confidentialite: "Confidentialité",
-};
-
-export function LegalPage({ kind, onBack }: { kind: LegalKind; onBack?: () => void }) {
+export function LegalPage() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
 
   useEffect(() => {
@@ -22,131 +17,124 @@ export function LegalPage({ kind, onBack }: { kind: LegalKind; onBack?: () => vo
     };
   }, []);
 
-  const other: LegalKind = kind === "mentions" ? "confidentialite" : "mentions";
   const email = config?.contactEmail;
 
   return (
-    <article className="legal-page">
-      <header className="legal-page__header">
-        {onBack && (
-          <Link to="/" className="legal-page__back" onClick={onBack} aria-label="Retour">
-            ←
+    <div className="home-page legal-page">
+      <a className="home-skip" href="#legal-main">
+        Aller au contenu
+      </a>
+      <header className="home-header">
+        <Link className="home-brand" to="/" aria-label="ChatHub, accueil">
+          <span className="home-brand__mark" aria-hidden="true">
+            ◈
+          </span>
+          <span>ChatHub</span>
+        </Link>
+        <nav className="home-nav" aria-label="Navigation principale">
+          <Link className="home-nav__login" to="/">
+            Accueil
           </Link>
-        )}
-        <h1>{titles[kind]}</h1>
+        </nav>
       </header>
 
-      {kind === "mentions" ? (
-        <>
-          <section>
-            <h2>Éditeur du site</h2>
-            <p>
-              {config?.ownerName ?? "Chargement des informations légales…"}
-              {config?.postalAddress ? (
-                <>
-                  <br />
-                  {config.postalAddress}
-                </>
-              ) : null}
-              {email ? (
-                <>
-                  <br />
-                  Contact : <a href={`mailto:${email}`}>{email}</a>
-                </>
-              ) : null}
-            </p>
-          </section>
-          <section>
-            <h2>Hébergement</h2>
-            <p>
-              {config?.hostName ?? "—"}
-              {config?.hostAddress ? (
-                <>
-                  <br />
-                  {config.hostAddress}
-                </>
-              ) : null}
-            </p>
-          </section>
-          <section>
-            <h2>Application</h2>
-            <p>
-              {config?.siteName ?? "ChatHub"} est une application de messagerie installable (PWA),
-              accessible via un navigateur web. Dans cette version de démonstration, les données
-              sont conservées localement dans le navigateur ; aucun compte ni message n&apos;est
-              transmis à un serveur de messagerie.
-            </p>
-          </section>
-          <section>
-            <h2>Propriété intellectuelle</h2>
-            <p>
-              L&apos;interface utilise des polices Geist distribuées sous licence SIL Open Font
-              License 1.1 et des bibliothèques open source dont les licences sont conservées dans le
-              dépôt du projet (fichier THIRD_PARTY_NOTICES.md). Les autres éléments sont la
-              propriété de l&apos;éditeur ou de leurs auteurs respectifs.
-            </p>
-          </section>
-        </>
-      ) : (
-        <>
-          <section>
-            <h2>Données collectées</h2>
-            <p>
-              Cette démonstration ne demande pas de compte et n&apos;envoie aucun message à un
-              serveur. Les conversations, messages, contacts, groupes, notifications, préférences et
-              informations de profil que vous saisissez sont enregistrés uniquement dans le stockage
-              local de votre navigateur ({config?.dataLocation ?? "localStorage"}).
-            </p>
-          </section>
-          <section>
-            <h2>Finalités et conservation</h2>
-            <p>
-              Ces données servent uniquement à afficher l&apos;interface de démonstration. Elles
-              restent sur votre appareil jusqu&apos;à ce que vous les supprimiez via le bouton «
-              Réinitialiser les données de démonstration » (Paramètres) ou via les paramètres de
-              votre navigateur. Aucune durée de conservation serveur n&apos;est appliquée, car
-              aucune donnée n&apos;est transmise à l&apos;application.
-            </p>
-          </section>
-          <section>
-            <h2>Cookies, traceurs et services tiers</h2>
-            <p>
-              Aucun cookie publicitaire ou traceur n&apos;est utilisé. Aucune police, image ou
-              script n&apos;est chargé depuis un service tiers : les ressources sont servies par le
-              site lui-même. Le service worker de la PWA met en cache les ressources sur votre
-              appareil pour permettre un fonctionnement hors ligne.
-            </p>
-          </section>
-          <section>
-            <h2>Journaux du serveur</h2>
-            <p>
-              Le serveur web peut enregistrer des journaux d&apos;accès contenant votre adresse IP à
-              des fins de sécurité et de diagnostic. Pour toute question relative à ces données,
-              contactez l&apos;éditeur à l&apos;adresse indiquée dans les mentions légales.
-            </p>
-          </section>
-          <section>
-            <h2>Vos droits</h2>
-            <p>
-              Vous pouvez consulter, corriger ou supprimer à tout moment les données locales via
-              l&apos;interface ou les paramètres du navigateur. Pour exercer un droit relatif aux
-              éventuelles données de connexion, écrivez à{" "}
-              {email ? (
-                <a href={`mailto:${email}`}>{email}</a>
-              ) : (
-                "l'adresse de contact indiquée dans les mentions légales"
-              )}
-              .
-            </p>
-          </section>
-        </>
-      )}
+      <main className="legal-main" id="legal-main">
+        <p className="dashboard-eyebrow">Informations légales</p>
+        <h1>Mentions légales et confidentialité</h1>
 
-      <nav className="legal-page__nav" aria-label="Informations légales">
-        <Link to={other === "mentions" ? "/mentions-legales" : "/confidentialite"}>
-          {titles[other]}
-        </Link>
-      </nav>
-    </article>
+        <nav className="legal-main__nav" aria-label="Sommaire">
+          <a href="#mentions-legales">Mentions légales</a>
+          <a href="#confidentialite">Confidentialité</a>
+        </nav>
+
+        <section id="mentions-legales" className="legal-section">
+          <h2>Mentions légales</h2>
+          <h3>Éditeur du site</h3>
+          <p>
+            {config?.ownerName ?? "Chargement des informations légales…"}
+            {config?.postalAddress ? (
+              <>
+                <br />
+                {config.postalAddress}
+              </>
+            ) : null}
+            {email ? (
+              <>
+                <br />
+                Contact : <a href={`mailto:${email}`}>{email}</a>
+              </>
+            ) : null}
+          </p>
+          <h3>Hébergement</h3>
+          <p>
+            {config?.hostName ?? "—"}
+            {config?.hostAddress ? (
+              <>
+                <br />
+                {config.hostAddress}
+              </>
+            ) : null}
+          </p>
+          <h3>Application</h3>
+          <p>
+            {config?.siteName ?? "ChatHub"} est une application de messagerie privée installable
+            (PWA). Les comptes sont créés par l&apos;administrateur et les conversations sont
+            enregistrées sur le serveur de l&apos;instance.
+          </p>
+          <h3>Propriété intellectuelle</h3>
+          <p>
+            L&apos;interface utilise des polices Geist distribuées sous licence SIL Open Font
+            License 1.1 et des bibliothèques open source dont les licences sont conservées dans le
+            dépôt du projet (fichier THIRD_PARTY_NOTICES.md).
+          </p>
+        </section>
+
+        <section id="confidentialite" className="legal-section">
+          <h2>Confidentialité</h2>
+          <h3>Données collectées</h3>
+          <p>
+            Pour fonctionner, le service enregistre votre adresse e-mail, votre identifiant, votre
+            nom affiché, vos conversations et vos messages. Un cookie de session (HttpOnly,
+            SameSite=Lax) est déposé pour maintenir la connexion.
+          </p>
+          <h3>Finalités et conservation</h3>
+          <p>
+            Ces données servent uniquement à fournir le service de messagerie. Elles sont conservées
+            sur le serveur de l&apos;instance et peuvent être supprimées par l&apos;administrateur.
+            Les préférences d&apos;interface restent dans le navigateur (
+            {config?.dataLocation ?? "localStorage"}).
+          </p>
+          <h3>Cookies, traceurs et services tiers</h3>
+          <p>
+            Aucun cookie publicitaire ou traceur n&apos;est utilisé. Aucune police, image ou script
+            n&apos;est chargé depuis un service tiers. Le service worker de la PWA met en cache les
+            ressources sur votre appareil.
+          </p>
+          <h3>Journaux du serveur</h3>
+          <p>
+            Le serveur peut enregistrer des journaux d&apos;accès contenant votre adresse IP à des
+            fins de sécurité et de diagnostic.
+          </p>
+          <h3>Vos droits</h3>
+          <p>
+            Vous pouvez demander la consultation, la correction ou la suppression de vos données en
+            écrivant à{" "}
+            {email ? (
+              <a href={`mailto:${email}`}>{email}</a>
+            ) : (
+              "l'adresse de contact indiquée dans les mentions légales"
+            )}{" "}
+            .
+          </p>
+        </section>
+      </main>
+
+      <footer className="home-footer">
+        <span>
+          © ChatHub <span className="home-footer__sep">·</span> Projet en développement
+        </span>
+        <Link to="/">Retour à l&apos;accueil</Link>
+      </footer>
+    </div>
   );
 }

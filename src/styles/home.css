@@ -98,6 +98,19 @@
   color: #e0e9e7;
 }
 
+.home-login {
+  max-width: 430px;
+  margin-top: 26px;
+  padding: 20px;
+  border: 1px solid rgb(212 228 238 / 14%);
+  border-radius: 10px;
+  background: rgb(16 26 29 / 92%);
+}
+
+.home-login .account-submit {
+  margin-top: 2px;
+}
+
 .home-nav__action span {
   margin-left: 6px;
   color: var(--home-mint);

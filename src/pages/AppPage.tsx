@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { IconMessage } from "../components/ui/Icon";
+import { PasswordChangeDialog } from "../components/ui/PasswordChangeDialog";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import {
   ApiError,
   apiClient,
   type ApiConversation,
   type ApiMessage,
-  type ApiUser,
   type ApiMember,
+  type ApiUser,
 } from "../services/apiClient";
 import "../styles/home.css";
 import "../styles/dashboard.css";
@@ -22,9 +24,10 @@ function peerName(conversation: ApiConversation, userId: string): string {
   );
 }
 
-export function DashboardPage() {
+export function AppPage() {
   const navigate = useNavigate();
   const [user, setUser] = useState<ApiUser | null>(null);
+  const [unauthorized, setUnauthorized] = useState(false);
   const [conversations, setConversations] = useState<ApiConversation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ApiMessage[]>([]);
@@ -34,11 +37,12 @@ export function DashboardPage() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [messageToDelete, setMessageToDelete] = useState<string | null>(null);
   const loadingMessages = Boolean(selectedId && loadedMessagesFor !== selectedId);
 
   useEffect(() => {
     let active = true;
-    async function loadDashboard() {
+    async function loadWorkspace() {
       try {
         const [account, inbox] = await Promise.all([
           apiClient.currentUser(),
@@ -51,7 +55,7 @@ export function DashboardPage() {
       } catch (requestError) {
         if (!active) return;
         if (requestError instanceof ApiError && requestError.status === 401) {
-          navigate("/connexion", { replace: true });
+          setUnauthorized(true);
           return;
         }
         setError(
@@ -61,11 +65,11 @@ export function DashboardPage() {
         );
       }
     }
-    void loadDashboard();
+    void loadWorkspace();
     return () => {
       active = false;
     };
-  }, [navigate]);
+  }, []);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -155,41 +159,60 @@ export function DashboardPage() {
     }
   }
 
-  async function logout() {
+  async function deleteMessage() {
+    if (!messageToDelete) return;
     setBusy(true);
     try {
-      await apiClient.logout();
-      navigate("/", { replace: true });
+      await apiClient.deleteMessage(messageToDelete);
+      setMessages((current) => current.filter((message) => message.id !== messageToDelete));
+      setMessageToDelete(null);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "La déconnexion a échoué.");
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Le message n'a pas pu être supprimé.",
+      );
+      setMessageToDelete(null);
     } finally {
       setBusy(false);
     }
   }
 
+  async function logout() {
+    setBusy(true);
+    try {
+      await apiClient.logout();
+    } finally {
+      navigate("/", { replace: true });
+    }
+  }
+
+  if (unauthorized) return <Navigate to="/" replace />;
+
   const selectedConversation = conversations.find((conversation) => conversation.id === selectedId);
 
   return (
     <div className="home-page dashboard-page">
-      <a className="home-skip" href="#dashboard-main">
+      <a className="home-skip" href="#app-main">
         Aller au contenu
       </a>
       <header className="home-header">
-        <Link className="home-brand" to="/" aria-label="ChatHub, accueil">
+        <Link className="home-brand" to="/app" aria-label="ChatHub, messagerie">
           <span className="home-brand__mark" aria-hidden="true">
             <IconMessage size={19} />
           </span>
           <span>ChatHub</span>
         </Link>
         <nav className="dashboard-account" aria-label="Compte">
+          {user?.role === "admin" && <Link to="/admin">Administration</Link>}
           <span>{user?.displayName ?? "Chargement…"}</span>
-          <button type="button" onClick={logout} disabled={busy}>
+          <button type="button" onClick={() => void logout()} disabled={busy}>
             Déconnexion
           </button>
         </nav>
       </header>
 
-      <main className="dashboard-main" id="dashboard-main">
+      <main className="dashboard-main" id="app-main">
         <section className="dashboard-welcome">
           <div>
             <p className="dashboard-eyebrow">Votre espace personnel</p>
@@ -249,7 +272,7 @@ export function DashboardPage() {
                 </ul>
               )}
               {query.trim().length >= 2 && users.length === 0 && !busy && (
-                <p className="dashboard-hint">Lancez la recherche pour trouver un compte.</p>
+                <p className="dashboard-hint">Aucun compte trouvé pour cette recherche.</p>
               )}
             </section>
 
@@ -321,6 +344,15 @@ export function DashboardPage() {
                       >
                         <p>{message.text}</p>
                         <time dateTime={message.sentAt}>{displayTime(message.sentAt)}</time>
+                        {message.senderId === user?.id && (
+                          <button
+                            className="dashboard-message__delete"
+                            type="button"
+                            onClick={() => setMessageToDelete(message.id)}
+                          >
+                            Supprimer
+                          </button>
+                        )}
                       </article>
                     ))
                   )}
@@ -353,6 +385,18 @@ export function DashboardPage() {
           </section>
         </div>
       </main>
+
+      <ConfirmDialog
+        open={messageToDelete !== null}
+        title="Supprimer ce message ?"
+        message="Cette action est définitive."
+        confirmLabel="Supprimer"
+        onConfirm={() => void deleteMessage()}
+        onCancel={() => setMessageToDelete(null)}
+      />
+      {user?.mustChangePassword && (
+        <PasswordChangeDialog onDone={() => setUser({ ...user, mustChangePassword: false })} />
+      )}
     </div>
   );
 }

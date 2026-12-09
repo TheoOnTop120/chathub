@@ -1,6 +1,9 @@
-import { Link } from "react-router-dom";
-import { IconBell, IconMessage, IconUsersGroup } from "../components/ui/Icon";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ApiError, apiClient } from "../services/apiClient";
+import { IconMessage, IconUsersGroup } from "../components/ui/Icon";
 import "../styles/home.css";
+import "../styles/account.css";
 
 const previewConversations = [
   {
@@ -15,6 +18,43 @@ const previewConversations = [
 ];
 
 export function HomePage() {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void apiClient
+      .currentUser()
+      .then(() => {
+        if (active) navigate("/app", { replace: true });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [navigate]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      await apiClient.login({ email, password });
+      navigate("/app", { replace: true });
+    } catch (requestError) {
+      setError(
+        requestError instanceof ApiError
+          ? requestError.message
+          : "Le serveur est indisponible. Réessayez dans un instant.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div className="home-page">
       <a className="home-skip" href="#home-main">
@@ -29,11 +69,8 @@ export function HomePage() {
         </Link>
         <nav className="home-nav" aria-label="Navigation principale">
           <a href="#espace">L&apos;espace</a>
-          <Link className="home-nav__login" to="/connexion">
-            Se connecter
-          </Link>
-          <Link className="home-nav__action" to="/inscription">
-            Créer un compte <span aria-hidden="true">↗</span>
+          <Link className="home-nav__login" to="/legal#confidentialite">
+            Confidentialité
           </Link>
         </nav>
       </header>
@@ -42,7 +79,7 @@ export function HomePage() {
         <section className="home-hero" aria-labelledby="home-title">
           <div className="home-copy">
             <p className="home-eyebrow">
-              <span /> Messagerie en cours de construction
+              <span /> Messagerie privée auto-hébergée
             </p>
             <h1 id="home-title">
               Les conversations
@@ -50,20 +87,44 @@ export function HomePage() {
               font le <span>lien.</span>
             </h1>
             <p className="home-lead">
-              Un espace simple pour retrouver vos discussions, vos groupes et les petits messages
-              qui comptent.
+              Un espace sobre pour retrouver vos échanges privés, rechercher un contact et écrire
+              depuis n&apos;importe quel appareil.
             </p>
-            <div className="home-actions">
-              <Link className="home-primary" to="/inscription">
-                <IconMessage size={18} />
-                Créer mon compte
-              </Link>
-              <Link className="home-secondary" to="/connexion">
-                J&apos;ai déjà un compte
-              </Link>
-            </div>
+
+            <form className="account-form home-login" onSubmit={handleSubmit}>
+              <label className="account-field">
+                <span>Adresse e-mail</span>
+                <input
+                  autoComplete="email"
+                  name="email"
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                  type="email"
+                  value={email}
+                />
+              </label>
+              <label className="account-field">
+                <span>Mot de passe</span>
+                <input
+                  autoComplete="current-password"
+                  name="password"
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={password}
+                />
+              </label>
+              {error && (
+                <p className="account-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <button className="home-primary account-submit" disabled={submitting} type="submit">
+                {submitting ? "Connexion au serveur…" : "Se connecter"}
+              </button>
+            </form>
             <p className="home-note">
-              Les comptes et conversations de votre espace sont enregistrés sur le serveur.
+              Les comptes sont créés par l&apos;administrateur. Contactez-le pour obtenir un accès.
             </p>
           </div>
 
@@ -155,7 +216,7 @@ export function HomePage() {
             </span>
             <span>
               <strong>En tête-à-tête</strong>
-              <small>Retrouvez le fil de vos échanges.</small>
+              <small>Vos messages privés, persistés sur le serveur.</small>
             </span>
           </div>
           <div className="home-highlight">
@@ -163,17 +224,15 @@ export function HomePage() {
               <IconUsersGroup size={20} />
             </span>
             <span>
-              <strong>En groupe</strong>
-              <small>Les discussions à plusieurs, au même endroit.</small>
+              <strong>Recherche de comptes</strong>
+              <small>Trouvez un membre pour démarrer un échange.</small>
             </span>
           </div>
           <div className="home-highlight">
-            <span className="home-highlight__icon home-highlight__icon--yellow">
-              <IconBell size={19} />
-            </span>
+            <span className="home-highlight__icon home-highlight__icon--yellow">✦</span>
             <span>
-              <strong>Au bon moment</strong>
-              <small>Un aperçu clair de ce qui vous attend.</small>
+              <strong>Installable</strong>
+              <small>Une PWA sobre, disponible sur votre appareil.</small>
             </span>
           </div>
         </section>
@@ -184,8 +243,8 @@ export function HomePage() {
           © ChatHub <span className="home-footer__sep">·</span> Projet en développement
         </span>
         <nav aria-label="Informations légales">
-          <Link to="/mentions-legales">Mentions légales</Link>
-          <Link to="/confidentialite">Confidentialité</Link>
+          <Link to="/legal#mentions-legales">Mentions légales</Link>
+          <Link to="/legal#confidentialite">Confidentialité</Link>
         </nav>
       </footer>
     </div>
