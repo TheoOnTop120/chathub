@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { loadPublicConfig, type PublicConfig } from "../../lib/publicConfig";
 
-export function LegalPage() {
+export function LegalPage({ kind }: { kind?: "mentions" | "confidentialite" } = {}) {
   const [config, setConfig] = useState<PublicConfig | null>(null);
 
   useEffect(() => {
@@ -38,7 +38,13 @@ export function LegalPage() {
 
       <main className="legal-main" id="legal-main">
         <p className="dashboard-eyebrow">Informations légales</p>
-        <h1>Mentions légales et confidentialité</h1>
+        <h1>
+          {kind === "mentions"
+            ? "Mentions légales"
+            : kind === "confidentialite"
+              ? "Confidentialité"
+              : "Mentions légales et confidentialité"}
+        </h1>
 
         <nav className="legal-main__nav" aria-label="Sommaire">
           <a href="#mentions-legales">Mentions légales</a>
