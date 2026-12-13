@@ -1,23 +1,34 @@
 import { useEffect } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { LegalPage } from "./components/legal/LegalPage";
-import { AdminPage } from "./pages/AdminPage";
-import { AppPage } from "./pages/AppPage";
+import { AppLayout } from "./components/layout/AppLayout";
+import { ChatPage } from "./pages/ChatPage";
+import { ContactsPage } from "./pages/ContactsPage";
+import { GroupsPage } from "./pages/GroupsPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 import { HomePage } from "./pages/HomePage";
+import { LegalPage } from "./components/legal/LegalPage";
 
 const pageTitles: Record<string, string> = {
   "/": "Accueil",
-  "/app": "Messagerie",
-  "/admin": "Administration",
-  "/legal": "Informations légales",
+  "/discussions": "Discussions",
+  "/contacts": "Contacts",
+  "/groupes": "Groupes",
+  "/notifications": "Notifications",
+  "/profil": "Profil",
+  "/parametres": "Paramètres",
+  "/mentions-legales": "Mentions légales",
+  "/confidentialite": "Confidentialité",
 };
 
 function RouteTitle() {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    const title = pageTitles[pathname] ?? "ChatHub";
+    const title = pageTitles[pathname] ?? "Page introuvable";
     document.title = `${title} — ChatHub`;
   }, [pathname]);
 
@@ -31,10 +42,17 @@ export default function App() {
       <ErrorBoundary>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/app" element={<AppPage />} />
-          <Route path="/admin" element={<AdminPage />} />
-          <Route path="/legal" element={<LegalPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route element={<AppLayout />}>
+            <Route path="/discussions" element={<ChatPage />} />
+            <Route path="/contacts" element={<ContactsPage />} />
+            <Route path="/groupes" element={<GroupsPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/profil" element={<ProfilePage />} />
+            <Route path="/parametres" element={<SettingsPage />} />
+            <Route path="/mentions-legales" element={<LegalPage kind="mentions" />} />
+            <Route path="/confidentialite" element={<LegalPage kind="confidentialite" />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Routes>
       </ErrorBoundary>
     </BrowserRouter>
