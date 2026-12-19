@@ -89,7 +89,7 @@ export function LegalPage({ kind }: { kind?: "mentions" | "confidentialite" } = 
           <p>
             L&apos;interface utilise des polices Geist distribuées sous licence SIL Open Font
             License 1.1 et des bibliothèques open source dont les licences sont conservées dans le
-            dépôt du projet (fichier THIRD_PARTY_NOTICES.md).
+            dépôt du projet (section « Composants tiers » du README).
           </p>
         </section>
 
