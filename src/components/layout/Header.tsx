@@ -1,18 +1,10 @@
 import { NavLink } from "react-router-dom";
 import { useContext } from "react";
-import {
-  IconMessage,
-  IconUsers,
-  IconUsersGroup,
-  IconBell,
-  IconUser,
-  IconSettings,
-} from "../ui/Icon";
+import { IconMessage, IconUsers, IconUser, IconSettings } from "../ui/Icon";
 import { AppContext } from "../../contexts/AppContext";
 
 export function Header() {
   const ctx = useContext(AppContext);
-  const unread = ctx?.notifications.filter((n) => !n.read).length ?? 0;
   return (
     <header className="top">
       <a href="#main-content" className="skip-link">
@@ -59,8 +51,7 @@ export function Header() {
         <div className="top-actions">
           <nav aria-label="Navigation principale">
             <NavLink
-              to="/"
-              end
+              to="/discussions"
               className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
             >
               <IconMessage size={16} />
@@ -72,28 +63,6 @@ export function Header() {
             >
               <IconUsers size={16} />
               <span className="opt">Contacts</span>
-            </NavLink>
-            <NavLink
-              to="/groupes"
-              className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
-            >
-              <IconUsersGroup size={16} />
-              <span className="opt">Groupes</span>
-            </NavLink>
-            <NavLink
-              to="/notifications"
-              className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
-            >
-              <IconBell size={16} />
-              <span className="opt">Notifications</span>
-              {unread > 0 && (
-                <span className="nav-badge">
-                  <span aria-hidden="true">{unread}</span>
-                  <span className="sr-only">
-                    {unread} notification{unread > 1 ? "s" : ""} non lue{unread > 1 ? "s" : ""}
-                  </span>
-                </span>
-              )}
             </NavLink>
             <NavLink
               to="/profil"
@@ -109,6 +78,15 @@ export function Header() {
               <IconSettings size={16} />
               <span className="opt">Paramètres</span>
             </NavLink>
+            {ctx?.user.role === "admin" && (
+              <NavLink
+                to="/admin"
+                className={({ isActive }) => `nav-button${isActive ? " nav-button--active" : ""}`}
+              >
+                <IconSettings size={16} />
+                <span className="opt">Administration</span>
+              </NavLink>
+            )}
           </nav>
         </div>
       </div>

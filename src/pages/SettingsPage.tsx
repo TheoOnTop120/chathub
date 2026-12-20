@@ -9,8 +9,8 @@ export function SettingsPage() {
   return (
     <SettingsView
       preferences={ctx.preferences}
-      onPreferencesChange={ctx.handleUpdatePreferences}
-      onBack={() => navigate("/")}
+      onPreferencesChange={ctx.setPreferences}
+      onBack={() => navigate("/discussions")}
       showBack={true}
       onEditProfile={() => navigate("/profil")}
     />

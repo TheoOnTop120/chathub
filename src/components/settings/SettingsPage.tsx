@@ -1,10 +1,8 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext } from "react";
 import { Toggle } from "../ui/Toggle";
-import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { IconUser } from "../ui/Icon";
 import { APP_VERSION } from "../../data/profile";
 import { AppContext } from "../../contexts/AppContext";
-import { clearStoredState } from "../../lib/storage";
 
 import type { AppPreferences } from "../../types/preferences";
 
@@ -16,47 +14,6 @@ interface SettingsPageProps {
   onEditProfile?: () => void;
 }
 
-interface PrivacySettings {
-  showOnline: boolean;
-  showReadReceipts: boolean;
-  showLastSeen: boolean;
-  allowStrangerMessages: boolean;
-}
-
-const PRIVACY_KEY = "chathub-privacy";
-const defaultPrivacy: PrivacySettings = {
-  showOnline: true,
-  showReadReceipts: true,
-  showLastSeen: false,
-  allowStrangerMessages: false,
-};
-
-function loadPrivacy(): PrivacySettings {
-  try {
-    const raw = localStorage.getItem(PRIVACY_KEY);
-    if (!raw) return defaultPrivacy;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return defaultPrivacy;
-    const value = parsed as Partial<PrivacySettings>;
-    return {
-      showOnline:
-        typeof value.showOnline === "boolean" ? value.showOnline : defaultPrivacy.showOnline,
-      showReadReceipts:
-        typeof value.showReadReceipts === "boolean"
-          ? value.showReadReceipts
-          : defaultPrivacy.showReadReceipts,
-      showLastSeen:
-        typeof value.showLastSeen === "boolean" ? value.showLastSeen : defaultPrivacy.showLastSeen,
-      allowStrangerMessages:
-        typeof value.allowStrangerMessages === "boolean"
-          ? value.allowStrangerMessages
-          : defaultPrivacy.allowStrangerMessages,
-    };
-  } catch {
-    return defaultPrivacy;
-  }
-}
-
 export function SettingsPage({
   preferences,
   onPreferencesChange,
@@ -66,38 +23,10 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const ctx = useContext(AppContext)!;
 
-  const [privacy, setPrivacy] = useState<PrivacySettings>(loadPrivacy);
-  const [resetOpen, setResetOpen] = useState(false);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(PRIVACY_KEY, JSON.stringify(privacy));
-    } catch {
-      /* stockage indisponible */
-    }
-  }, [privacy]);
-
   const visual = preferences.ui;
-  const notifications = preferences.notifications;
 
   const setVisual = (next: Partial<AppPreferences["ui"]>) =>
     onPreferencesChange({ ...preferences, ui: { ...preferences.ui, ...next } });
-
-  const setNotifications = (next: Partial<AppPreferences["notifications"]>) =>
-    onPreferencesChange({
-      ...preferences,
-      notifications: { ...preferences.notifications, ...next },
-    });
-
-  const handleReset = () => {
-    clearStoredState();
-    try {
-      localStorage.removeItem(PRIVACY_KEY);
-    } catch {
-      /* stockage indisponible */
-    }
-    window.location.reload();
-  };
 
   return (
     <section className="settings-page" aria-label="Paramètres">
@@ -157,99 +86,31 @@ export function SettingsPage({
           <h3 id="account-title" className="settings-section__title">
             Compte
           </h3>
-          <p className="settings-section__desc">Informations de votre profil local.</p>
+          <p className="settings-section__desc">Informations du compte connecté.</p>
           <div className="account-info">
             <div className="account-info__row">
               <span className="account-info__label">Nom</span>
-              <span className="account-info__value">{ctx.profile.displayName}</span>
+              <span className="account-info__value">{ctx.user.displayName}</span>
             </div>
             <div className="account-info__row">
               <span className="account-info__label">Identifiant</span>
-              <span className="account-info__value">@{ctx.profile.username}</span>
+              <span className="account-info__value">@{ctx.user.username}</span>
             </div>
             <div className="account-info__row">
               <span className="account-info__label">Statut</span>
-              <span className="account-info__value">{ctx.profile.status}</span>
+              <span className="account-info__value">{ctx.user.email}</span>
             </div>
             <div className="account-info__row">
               <span className="account-info__label">Bio</span>
-              <span className="account-info__value">{ctx.profile.bio || "—"}</span>
+              <span className="account-info__value">
+                {ctx.user.role === "admin" ? "Administrateur" : "Utilisateur"}
+              </span>
             </div>
           </div>
           <button type="button" className="btn ghost sm" onClick={onEditProfile}>
             <IconUser size={16} />
             Modifier le profil
           </button>
-        </section>
-
-        <section className="settings-section" aria-labelledby="notifications-title">
-          <h3 id="notifications-title" className="settings-section__title">
-            Notifications
-          </h3>
-          <p className="settings-section__desc">
-            Préférences fictives, aucune notification réelle n&apos;est envoyée.
-          </p>
-          <div className="settings-group">
-            <Toggle
-              label="Messages"
-              description="Notifier les nouveaux messages."
-              checked={notifications.messages}
-              onChange={(v) => setNotifications({ messages: v })}
-            />
-            <Toggle
-              label="Groupes"
-              description="Notifier l'activité des groupes."
-              checked={notifications.groups}
-              onChange={(v) => setNotifications({ groups: v })}
-            />
-            <Toggle
-              label="Sons"
-              description="Jouer un son à la réception."
-              checked={notifications.sounds}
-              onChange={(v) => setNotifications({ sounds: v })}
-            />
-            <Toggle
-              label="Aperçus"
-              description="Afficher le contenu du message dans la notification."
-              checked={notifications.previews}
-              onChange={(v) => setNotifications({ previews: v })}
-            />
-          </div>
-        </section>
-
-        <section className="settings-section" aria-labelledby="privacy-title">
-          <h3 id="privacy-title" className="settings-section__title">
-            Confidentialité
-          </h3>
-          <p className="settings-section__desc">
-            Préférences enregistrées localement (aucun effet sans serveur).
-          </p>
-          <div className="settings-group">
-            <Toggle
-              label="Statut en ligne"
-              description="Permettre aux autres de voir votre présence."
-              checked={privacy.showOnline}
-              onChange={(v) => setPrivacy((s) => ({ ...s, showOnline: v }))}
-            />
-            <Toggle
-              label="Accusés de lecture"
-              description="Envoyer les accusés de lecture."
-              checked={privacy.showReadReceipts}
-              onChange={(v) => setPrivacy((s) => ({ ...s, showReadReceipts: v }))}
-            />
-            <Toggle
-              label="Dernière connexion"
-              description="Afficher la date de dernière connexion."
-              checked={privacy.showLastSeen}
-              onChange={(v) => setPrivacy((s) => ({ ...s, showLastSeen: v }))}
-            />
-            <Toggle
-              label="Messages d'inconnus"
-              description="Autoriser les messages de personnes inconnues."
-              checked={privacy.allowStrangerMessages}
-              onChange={(v) => setPrivacy((s) => ({ ...s, allowStrangerMessages: v }))}
-            />
-          </div>
         </section>
 
         <section className="settings-section" aria-labelledby="about-title">
@@ -281,19 +142,8 @@ export function SettingsPage({
               </p>
             </div>
           </div>
-          <button type="button" className="btn ghost sm" onClick={() => setResetOpen(true)}>
-            Réinitialiser les données de démonstration
-          </button>
         </section>
       </div>
-      <ConfirmDialog
-        open={resetOpen}
-        title="Réinitialiser les données ?"
-        message="Toutes les conversations, messages, notifications et préférences enregistrés localement seront supprimés. Cette action est irréversible."
-        confirmLabel="Réinitialiser"
-        onConfirm={handleReset}
-        onCancel={() => setResetOpen(false)}
-      />
     </section>
   );
 }

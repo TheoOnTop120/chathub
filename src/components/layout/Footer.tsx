@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 export function Footer() {
   return (
     <footer className="app-footer">
-      <span>ChatHub · démonstration locale</span>
+      <span>ChatHub · Messagerie privée</span>
       <nav aria-label="Informations légales">
         <Link to="/mentions-legales">Mentions légales</Link>
         <Link to="/confidentialite">Confidentialité</Link>

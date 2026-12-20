@@ -7,7 +7,7 @@ const ADMIN = {
 };
 
 function makeAccount() {
-  const token = `${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
+  const token = `${Math.random().toString(36).slice(2, 10)}${Date.now()}`;
   return {
     username: `u${token}`.slice(0, 20),
     displayName: `Camille ${token.slice(-6)}`,
@@ -58,11 +58,12 @@ async function loginViaUi(page: Page, email: string, password: string) {
 }
 
 test.describe("accueil", () => {
-  test("affiche le titre, le h1 et un aperçu", async ({ page }) => {
+  test("affiche le titre, le h1 et le lien de connexion", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle("Accueil — ChatHub");
-    await expect(page.locator("h1")).toContainText("Les conversations");
-    await expect(page.getByLabel("Aperçu de l'interface ChatHub")).toBeVisible();
+    await expect(page.locator("h1")).toContainText("ChatHub, vos conversations");
+    await expect(page.getByRole("link", { name: "Se connecter" }).first()).toBeVisible();
+    await expect(page.getByText("Alice Martin")).toHaveCount(0);
   });
 
   test("propose un lien d'évitement accessible", async ({ page }) => {
@@ -87,6 +88,75 @@ test.describe("accès à la messagerie", () => {
     await page.getByLabel("Mot de passe", { exact: true }).fill("mot-de-passe-inexistant-2026");
     await page.getByRole("button", { name: "Se connecter" }).click();
     await expect(page.getByRole("alert")).toBeVisible();
+  });
+});
+
+test.describe("administration", () => {
+  test("un administrateur accède au tableau de bord et crée un compte", async ({ browser }) => {
+    const context = await adminContext(browser);
+    const page = await context.newPage();
+    await loginViaUi(page, ADMIN.email, ADMIN.password);
+    await page.goto("/admin");
+
+    await expect(page.getByRole("heading", { name: "Administration" })).toBeVisible();
+    await expect(page.getByLabel("Résumé de l'instance")).toBeVisible();
+
+    const account = makeAccount();
+    await page.getByLabel("Nom affiché").fill(account.displayName);
+    await page.getByLabel("Identifiant").fill(account.username);
+    await page.getByLabel("Adresse e-mail").fill(account.email);
+    await page.getByRole("button", { name: "Créer le compte" }).click();
+
+    await expect(page.getByText("Mot de passe temporaire, affiché une seule fois")).toBeVisible();
+    await expect(page.getByText(account.displayName)).toBeVisible();
+    await context.close();
+  });
+
+  test("un utilisateur standard est renvoyé aux discussions sans données admin", async ({
+    browser,
+  }) => {
+    const admin = await adminContext(browser);
+    const account = await createUser(browser, admin);
+    const context = await browser.newContext({ baseURL: BASE_URL });
+    const page = await context.newPage();
+    await loginViaUi(page, account.email, account.password);
+    await page.goto("/admin");
+
+    await expect(page).toHaveURL(/\/discussions$/);
+    await expect(page.getByRole("heading", { name: "Administration" })).toHaveCount(0);
+    await expect(page.getByLabel("Résumé de l'instance")).toHaveCount(0);
+    await context.close();
+    await admin.close();
+  });
+});
+
+test.describe("contacts et profil réels", () => {
+  test("recherche un utilisateur backend et modifie son profil", async ({ browser }) => {
+    const admin = await adminContext(browser);
+    const alice = await createUser(browser, admin);
+    const bob = await createUser(browser, admin);
+    const context = await browser.newContext({ baseURL: BASE_URL });
+    const page = await context.newPage();
+    await loginViaUi(page, alice.email, alice.password);
+
+    await page.goto("/contacts");
+    await page.getByLabel("Rechercher un utilisateur").fill(bob.displayName);
+    await page.getByRole("button", { name: "Message" }).click();
+    await expect(page).toHaveURL(/\/discussions\?conversation=/);
+    await expect(page.locator(".discussions-chat__header")).toContainText(bob.displayName);
+
+    await page.goto("/profil");
+    await page.getByRole("button", { name: "Modifier le profil" }).click();
+    const updatedUsername = `camille_${Math.random().toString(36).slice(2, 8)}`;
+    await page.getByLabel("Nom d'affichage").fill("Camille Connectée");
+    await page.getByLabel("Identifiant").fill(updatedUsername);
+    await page.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(page.getByRole("heading", { name: "Camille Connectée" })).toBeVisible();
+
+    const me = await context.request.get("/api/auth/me");
+    expect((await me.json()).user.username).toBe(updatedUsername);
+    await context.close();
+    await admin.close();
   });
 });
 
@@ -125,9 +195,18 @@ test.describe("messagerie réelle", () => {
 
     await pageA.getByLabel("Votre message").fill("Bonjour Camille, on se retrouve ?");
     await pageA.getByRole("button", { name: /Envoyer/ }).click();
+    await pageA.getByRole("button", { name: "Modifier" }).click();
+    await pageA.getByLabel("Modifier le message").fill("Bonjour Camille, on se retrouve !");
+    await pageA.getByRole("button", { name: "Enregistrer" }).click();
     await expect(
-      pageA.locator(".discussions-bubble", { hasText: "Bonjour Camille, on se retrouve ?" }),
+      pageA.locator(".discussions-bubble", { hasText: "Bonjour Camille, on se retrouve !" }),
     ).toBeVisible();
+
+    await pageA.getByLabel("Votre message").fill("Message à supprimer");
+    await pageA.getByRole("button", { name: /Envoyer/ }).click();
+    await pageA.getByRole("button", { name: "Supprimer" }).last().click();
+    await pageA.getByRole("dialog").getByRole("button", { name: "Supprimer" }).click();
+    await expect(pageA.getByText("Message à supprimer")).toHaveCount(0);
 
     const contextB = await browser.newContext({ baseURL: BASE_URL });
     const pageB = await contextB.newPage();
@@ -135,7 +214,7 @@ test.describe("messagerie réelle", () => {
     await expect(pageB.locator(".discussions-conv")).toHaveCount(1);
     await pageB.locator(".discussions-conv").first().dispatchEvent("click");
     await expect(
-      pageB.locator(".discussions-bubble", { hasText: "Bonjour Camille, on se retrouve ?" }),
+      pageB.locator(".discussions-bubble", { hasText: "Bonjour Camille, on se retrouve !" }),
     ).toBeVisible();
 
     await pageB.getByLabel("Votre message").fill("Oui, à 18h !");

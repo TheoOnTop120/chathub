@@ -60,26 +60,6 @@ export function IconUsers(props: IconProps) {
   );
 }
 
-export function IconUsersGroup(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M12 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" />
-      <path d="M4 20a8 8 0 0 1 16 0" />
-      <path d="M20 8a3 3 0 1 0 0 6" />
-      <path d="M22 20a6 6 0 0 0-4-5.66" />
-    </Svg>
-  );
-}
-
-export function IconBell(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-    </Svg>
-  );
-}
-
 export function IconSettings(props: IconProps) {
   return (
     <Svg {...props}>

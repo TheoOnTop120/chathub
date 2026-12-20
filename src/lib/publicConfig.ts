@@ -15,7 +15,7 @@ const defaultConfig: PublicConfig = {
   postalAddress: "",
   hostName: "Auto-hébergement",
   hostAddress: "",
-  dataLocation: "Dans le navigateur de l'utilisateur (localStorage)",
+  dataLocation: "localement dans le navigateur",
 };
 
 let configPromise: Promise<PublicConfig> | null = null;

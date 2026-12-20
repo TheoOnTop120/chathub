@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { PasswordChangeDialog } from "../components/ui/PasswordChangeDialog";
 import { IconMessage, IconSearch } from "../components/ui/Icon";
 import {
@@ -27,6 +28,8 @@ function dayLabel(iso: string): string {
 
 export function DiscussionsPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [initialConversationId] = useState(() => searchParams.get("conversation"));
   const [user, setUser] = useState<ApiUser | null>(null);
   const [conversations, setConversations] = useState<ApiConversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -38,6 +41,11 @@ export function DiscussionsPage() {
   const [loading, setLoading] = useState(true);
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [sending, setSending] = useState(false);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<ApiMessage | null>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
 
   const active = conversations.find((conversation) => conversation.id === activeId) ?? null;
@@ -56,7 +64,9 @@ export function DiscussionsPage() {
         const { conversations: list } = await apiClient.conversations();
         if (!mounted) return;
         setConversations(list);
-        setActiveId(list[0]?.id ?? null);
+        setActiveId(
+          list.find((item) => item.id === initialConversationId)?.id ?? list[0]?.id ?? null,
+        );
       } catch (requestError) {
         if (!mounted) return;
         if (requestError instanceof ApiError && requestError.status === 401) {
@@ -76,7 +86,27 @@ export function DiscussionsPage() {
     return () => {
       mounted = false;
     };
-  }, [navigate]);
+  }, [initialConversationId, navigate]);
+
+  useEffect(() => {
+    if (!user || mustChangePassword) return;
+    let mounted = true;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void apiClient
+        .conversations()
+        .then(({ conversations: list }) => {
+          if (mounted) setConversations(list);
+        })
+        .catch((requestError: unknown) => {
+          if (mounted) setError(requestError instanceof Error ? requestError.message : "Erreur.");
+        });
+    }, 10000);
+    return () => {
+      mounted = false;
+      window.clearInterval(interval);
+    };
+  }, [mustChangePassword, user]);
 
   useEffect(() => {
     if (!activeId) {
@@ -85,17 +115,32 @@ export function DiscussionsPage() {
       return;
     }
     let mounted = true;
-    void apiClient
-      .messages(activeId)
-      .then(({ messages: list }) => {
-        if (mounted) setMessages(list);
-      })
-      .catch((requestError: unknown) => {
-        if (mounted) setError(requestError instanceof Error ? requestError.message : "Erreur.");
-      });
+    setMessagesLoading(true);
+    const refreshMessages = () =>
+      apiClient
+        .messages(activeId)
+        .then(({ messages: list }) => {
+          if (mounted) setMessages(list);
+        })
+        .catch((requestError: unknown) => {
+          if (mounted) setError(requestError instanceof Error ? requestError.message : "Erreur.");
+        })
+        .finally(() => {
+          if (mounted) setMessagesLoading(false);
+        });
+    void refreshMessages();
     void apiClient.markConversationRead(activeId).catch(() => undefined);
+    setConversations((previous) =>
+      previous.map((conversation) =>
+        conversation.id === activeId ? { ...conversation, unreadCount: 0 } : conversation,
+      ),
+    );
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshMessages();
+    }, 5000);
     return () => {
       mounted = false;
+      window.clearInterval(interval);
     };
   }, [activeId]);
 
@@ -130,6 +175,7 @@ export function DiscussionsPage() {
 
   async function selectConversation(id: string) {
     setActiveId(id);
+    setSearchParams({ conversation: id });
     setError("");
     setQuery("");
     setResults([]);
@@ -150,6 +196,7 @@ export function DiscussionsPage() {
         ...prev.filter((item) => item.id !== conversation.id),
       ]);
       setActiveId(conversation.id);
+      setSearchParams({ conversation: conversation.id });
       setQuery("");
       setResults([]);
     } catch (requestError) {
@@ -176,9 +223,67 @@ export function DiscussionsPage() {
     }
   }
 
+  async function refreshAll() {
+    setRefreshing(true);
+    setError("");
+    try {
+      const { conversations: list } = await apiClient.conversations();
+      setConversations(list);
+      if (activeId) {
+        const { messages: latest } = await apiClient.messages(activeId);
+        setMessages(latest);
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Actualisation impossible.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function saveEditedMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = editingText.trim();
+    if (!editingId || !text) return;
+    setError("");
+    try {
+      const { message } = await apiClient.editMessage(editingId, text);
+      setMessages((previous) => previous.map((item) => (item.id === message.id ? message : item)));
+      setEditingId(null);
+      setEditingText("");
+      await refreshAll();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Modification impossible.");
+    }
+  }
+
+  async function deleteMessage() {
+    if (!deleteTarget) return;
+    const messageId = deleteTarget.id;
+    setDeleteTarget(null);
+    setError("");
+    try {
+      await apiClient.deleteMessage(messageId);
+      setMessages((previous) => previous.filter((message) => message.id !== messageId));
+      await refreshAll();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Suppression impossible.");
+    }
+  }
+
   async function handleLogout() {
     await apiClient.logout().catch(() => undefined);
     navigate("/connexion", { replace: true });
+  }
+
+  async function finishPasswordChange() {
+    setMustChangePassword(false);
+    try {
+      const { conversations: list } = await apiClient.conversations();
+      setConversations(list);
+      setActiveId(list[0]?.id ?? null);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Chargement impossible.");
+    }
   }
 
   if (loading) {
@@ -297,7 +402,14 @@ export function DiscussionsPage() {
         ) : (
           <>
             <header className="discussions-chat__header">
-              <button className="discussions-back" onClick={() => setActiveId(null)} type="button">
+              <button
+                className="discussions-back"
+                onClick={() => {
+                  setActiveId(null);
+                  setSearchParams({});
+                }}
+                type="button"
+              >
                 ← Retour
               </button>
               <span className="discussions-avatar discussions-avatar--mint" aria-hidden="true">
@@ -311,10 +423,22 @@ export function DiscussionsPage() {
                     : active.members.map((member) => `@${member.username}`).join(" · ")}
                 </small>
               </span>
+              <button
+                className="btn ghost sm discussions-refresh"
+                onClick={() => void refreshAll()}
+                type="button"
+                disabled={refreshing}
+              >
+                {refreshing ? "Actualisation…" : "Actualiser"}
+              </button>
             </header>
 
             <div className="discussions-chat__messages" ref={messagesRef}>
-              {messages.length === 0 ? (
+              {messagesLoading ? (
+                <p className="discussions-empty" role="status">
+                  Chargement des messages…
+                </p>
+              ) : messages.length === 0 ? (
                 <p className="discussions-empty">Aucun message pour le moment.</p>
               ) : (
                 messages.map((message) => {
@@ -325,12 +449,61 @@ export function DiscussionsPage() {
                   return (
                     <div className="discussions-message" key={message.id}>
                       {showDay && <span className="discussions-day">{day}</span>}
-                      <div
-                        className={`discussions-bubble${outgoing ? " discussions-bubble--out" : " discussions-bubble--in"}`}
-                      >
-                        <span>{message.text}</span>
-                        <time dateTime={message.sentAt}>{timeLabel(message.sentAt)}</time>
-                      </div>
+                      {editingId === message.id ? (
+                        <form className="discussions-edit" onSubmit={saveEditedMessage}>
+                          <textarea
+                            aria-label="Modifier le message"
+                            maxLength={5000}
+                            value={editingText}
+                            onChange={(event) => setEditingText(event.target.value)}
+                          />
+                          <div>
+                            <button className="btn sm" type="submit">
+                              Enregistrer
+                            </button>
+                            <button
+                              className="btn ghost sm"
+                              onClick={() => setEditingId(null)}
+                              type="button"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div
+                            className={`discussions-bubble${outgoing ? " discussions-bubble--out" : " discussions-bubble--in"}`}
+                          >
+                            <span>{message.text}</span>
+                            <time dateTime={message.sentAt}>
+                              {timeLabel(message.sentAt)}
+                              {message.editedAt ? " · modifié" : ""}
+                            </time>
+                          </div>
+                          {outgoing && (
+                            <div className="discussions-message-actions">
+                              <button
+                                className="btn ghost sm"
+                                onClick={() => {
+                                  setEditingId(message.id);
+                                  setEditingText(message.text);
+                                }}
+                                type="button"
+                              >
+                                Modifier
+                              </button>
+                              <button
+                                className="btn ghost sm"
+                                onClick={() => setDeleteTarget(message)}
+                                type="button"
+                              >
+                                Supprimer
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   );
                 })
@@ -359,7 +532,15 @@ export function DiscussionsPage() {
         )}
       </section>
 
-      {mustChangePassword && <PasswordChangeDialog onDone={() => setMustChangePassword(false)} />}
+      {mustChangePassword && <PasswordChangeDialog onDone={() => void finishPasswordChange()} />}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Supprimer ce message ?"
+        message="Cette action est irréversible."
+        confirmLabel="Supprimer"
+        onConfirm={() => void deleteMessage()}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

@@ -1,53 +1,70 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useContext } from "react";
-import { AppContext } from "../contexts/AppContext";
-import { useToast } from "../hooks/useToast";
-import { demoContacts } from "../data/contacts";
-import { Avatar } from "../components/ui/Avatar";
 import { IconSearch } from "../components/ui/Icon";
+import { Avatar } from "../components/ui/Avatar";
+import { useToast } from "../hooks/useToast";
+import { apiClient, type ApiMember } from "../services/apiClient";
 
 export function ContactsPage() {
-  const ctx = useContext(AppContext)!;
-  const { showToast } = useToast();
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [users, setUsers] = useState<ApiMember[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [startingId, setStartingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
-  const filtered = demoContacts.filter(
-    (c) =>
-      c.name.toLowerCase().includes(query.toLowerCase()) ||
-      c.username.toLowerCase().includes(query.toLowerCase()),
-  );
-
-  const selectedContact = demoContacts.find((c) => c.id === selected);
-
-  const startConversation = (contact: (typeof demoContacts)[number]) => {
-    const existing = ctx.conversations.find((c) => c.name === contact.name);
-    if (existing) {
-      ctx.handleSelect(existing.id);
-      navigate("/");
-      return;
-    }
-    const newConv = {
-      id: `contact-${contact.id}`,
-      name: contact.name,
-      avatarColor: contact.avatarColor,
-      initials: contact.initials,
-      lastMessage: "Nouvelle conversation",
-      lastMessageAt: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
-      unreadCount: 0,
-      online: contact.online,
+  useEffect(() => {
+    const search = query.trim();
+    if (search.length < 2) return;
+    let mounted = true;
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      setError("");
+      void apiClient
+        .searchUsers(search)
+        .then(({ users: results }) => {
+          if (mounted) setUsers(results);
+        })
+        .catch((requestError: unknown) => {
+          if (mounted) {
+            setUsers([]);
+            setError(
+              requestError instanceof Error ? requestError.message : "Recherche impossible.",
+            );
+          }
+        })
+        .finally(() => {
+          if (mounted) setSearching(false);
+        });
+    }, 250);
+    return () => {
+      mounted = false;
+      window.clearTimeout(timer);
     };
-    ctx.setConversations([newConv, ...ctx.conversations]);
-    ctx.setMessages({ ...ctx.messages, [newConv.id]: [] });
-    ctx.handleSelect(newConv.id);
-    showToast({ type: "success", message: `Conversation avec ${contact.name} créée.` });
-    navigate("/");
-  };
+  }, [query]);
+
+  async function startConversation(member: ApiMember) {
+    setStartingId(member.id);
+    setError("");
+    try {
+      const { conversation } = await apiClient.createDirectConversation(member.id);
+      showToast({ type: "success", message: `Conversation avec ${member.displayName} ouverte.` });
+      navigate(`/discussions?conversation=${encodeURIComponent(conversation.id)}`);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Conversation impossible.");
+    } finally {
+      setStartingId(null);
+    }
+  }
+
+  function updateQuery(value: string) {
+    setQuery(value);
+    if (value.trim().length < 2) setUsers([]);
+  }
 
   return (
-    <div className="contacts-page">
+    <section className="contacts-page" aria-label="Recherche de contacts">
       <header className="contacts-page__header">
         <h1>Contacts</h1>
       </header>
@@ -56,60 +73,50 @@ export function ContactsPage() {
         <input
           type="search"
           className="conv-list__search-input"
-          placeholder="Rechercher par pseudo…"
+          placeholder="Rechercher par nom ou identifiant…"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Rechercher un contact"
+          onChange={(event) => updateQuery(event.target.value)}
+          aria-label="Rechercher un utilisateur"
         />
       </div>
-      <div className="contacts-page__list">
-        {filtered.length === 0 ? (
-          <p className="conv-list__empty">Aucun contact trouvé.</p>
-        ) : (
-          filtered.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className={`contact-item${selected === c.id ? " contact-item--active" : ""}`}
-              onClick={() => setSelected(c.id)}
-              aria-label={`Contact ${c.name}, @${c.username}, ${c.online ? "en ligne" : "hors ligne"}`}
-            >
-              <Avatar initials={c.initials} color={c.avatarColor} size="md" online={c.online} />
+      {error && (
+        <p className="discussions-error" role="alert">
+          {error}
+        </p>
+      )}
+      {query.trim().length < 2 ? (
+        <p className="conv-list__empty">Saisissez au moins deux caractères pour rechercher.</p>
+      ) : searching ? (
+        <p className="conv-list__empty" role="status">
+          Recherche…
+        </p>
+      ) : users.length === 0 ? (
+        <p className="conv-list__empty">Aucun utilisateur trouvé.</p>
+      ) : (
+        <div className="contacts-page__list">
+          {users.map((member) => (
+            <div className="contact-item" key={member.id}>
+              <Avatar
+                initials={member.displayName.slice(0, 2).toUpperCase()}
+                color="var(--accent)"
+                size="md"
+              />
               <span className="contact-item__body">
-                <span className="contact-item__name">{c.name}</span>
-                <span className="contact-item__username">@{c.username}</span>
+                <span className="contact-item__name">{member.displayName}</span>
+                <span className="contact-item__username">@{member.username}</span>
               </span>
-              <span
-                className={`contact-item__status${c.online ? " contact-item__status--online" : ""}`}
+              <button
+                className="btn ghost sm"
+                type="button"
+                disabled={startingId !== null}
+                onClick={() => void startConversation(member)}
               >
-                {c.online ? "En ligne" : "Hors ligne"}
-              </span>
-            </button>
-          ))
-        )}
-      </div>
-
-      {selectedContact && (
-        <div className="contact-detail">
-          <Avatar
-            initials={selectedContact.initials}
-            color={selectedContact.avatarColor}
-            size="lg"
-            online={selectedContact.online}
-          />
-          <h2>{selectedContact.name}</h2>
-          <span className="contact-detail__username">@{selectedContact.username}</span>
-          <p className="contact-detail__bio">{selectedContact.bio}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => startConversation(selectedContact)}
-            aria-label={`Démarrer une conversation avec ${selectedContact.name}`}
-          >
-            Démarrer une conversation
-          </button>
+                {startingId === member.id ? "Ouverture…" : "Message"}
+              </button>
+            </div>
+          ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }

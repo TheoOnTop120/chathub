@@ -105,8 +105,8 @@ export function LegalPage({ kind }: { kind?: "mentions" | "confidentialite" } = 
           <p>
             Ces données servent uniquement à fournir le service de messagerie. Elles sont conservées
             sur le serveur de l&apos;instance et peuvent être supprimées par l&apos;administrateur.
-            Les préférences d&apos;interface restent dans le navigateur (
-            {config?.dataLocation ?? "localStorage"}).
+            Les préférences d&apos;interface restent stockées{" "}
+            {config?.dataLocation ?? "localement dans le navigateur"}.
           </p>
           <h3>Cookies, traceurs et services tiers</h3>
           <p>

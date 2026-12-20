@@ -37,6 +37,24 @@ describe("apiClient", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("/api/admin/users?q=alice");
   });
 
+  it("met à jour uniquement le profil du compte connecté", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ user: { id: "user-1", displayName: "Camille" } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(apiClient.updateProfile({ displayName: "Camille" })).resolves.toEqual({
+      user: { id: "user-1", displayName: "Camille" },
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/auth/me");
+    expect(fetchMock.mock.calls[0][1].method).toBe("PATCH");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+      displayName: "Camille",
+    });
+  });
+
   it("signale une erreur générique quand le serveur ne renvoie pas de JSON", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,

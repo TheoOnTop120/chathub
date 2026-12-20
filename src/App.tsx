@@ -3,8 +3,7 @@ import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ContactsPage } from "./pages/ContactsPage";
-import { GroupsPage } from "./pages/GroupsPage";
-import { NotificationsPage } from "./pages/NotificationsPage";
+import { AdminPage } from "./pages/AdminPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -18,8 +17,7 @@ const pageTitles: Record<string, string> = {
   "/connexion": "Connexion",
   "/discussions": "Discussions",
   "/contacts": "Contacts",
-  "/groupes": "Groupes",
-  "/notifications": "Notifications",
+  "/admin": "Administration",
   "/profil": "Profil",
   "/parametres": "Paramètres",
   "/mentions-legales": "Mentions légales",
@@ -48,8 +46,7 @@ export default function App() {
           <Route path="/discussions" element={<DiscussionsPage />} />
           <Route element={<AppLayout />}>
             <Route path="/contacts" element={<ContactsPage />} />
-            <Route path="/groupes" element={<GroupsPage />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/admin" element={<AdminPage />} />
             <Route path="/profil" element={<ProfilePage />} />
             <Route path="/parametres" element={<SettingsPage />} />
             <Route path="/mentions-legales" element={<LegalPage kind="mentions" />} />

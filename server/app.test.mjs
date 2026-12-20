@@ -154,6 +154,48 @@ test("the admin creates accounts and users choose their final password", async (
   }
 });
 
+test("users can update only supported profile fields", async () => {
+  const api = await setup();
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const member = await api.createAccount(admin.cookie);
+    const anotherMember = await api.createAccount(admin.cookie);
+    const user = await api.login(member.data.user.email, member.data.temporaryPassword);
+
+    const updated = await api.call("/api/auth/me", {
+      method: "PATCH",
+      cookie: user.cookie,
+      body: { displayName: "Camille Martin", username: "camille_martin" },
+    });
+    const updatedUser = (await updated.json()).user;
+    assert.equal(updated.status, 200);
+    assert.equal(updatedUser.displayName, "Camille Martin");
+    assert.equal(updatedUser.username, "camille_martin");
+
+    const unsupportedField = await api.call("/api/auth/me", {
+      method: "PATCH",
+      cookie: user.cookie,
+      body: { bio: "Non pris en charge" },
+    });
+    assert.equal(unsupportedField.status, 400);
+
+    const duplicateUsername = await api.call("/api/auth/me", {
+      method: "PATCH",
+      cookie: user.cookie,
+      body: { username: anotherMember.data.user.username },
+    });
+    assert.equal(duplicateUsername.status, 409);
+
+    const unauthenticated = await api.call("/api/auth/me", {
+      method: "PATCH",
+      body: { displayName: "Anonyme" },
+    });
+    assert.equal(unauthenticated.status, 401);
+  } finally {
+    await api.close();
+  }
+});
+
 test("private conversations are persisted and moderated by the admin", async () => {
   const api = await setup();
   try {
@@ -254,7 +296,7 @@ test("private conversations are persisted and moderated by the admin", async () 
   }
 });
 
-test("only the environment admin can access the admin area and manage accounts", async () => {
+test("only users with the admin role can access the admin area and manage accounts", async () => {
   const api = await setup();
   try {
     const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
@@ -269,6 +311,14 @@ test("only the environment admin can access the admin area and manage accounts",
       body: { role: "admin" },
     });
     assert.equal((await promoted.json()).user.role, "admin");
+    assert.equal((await api.call("/api/admin/summary", { cookie: user.cookie })).status, 200);
+
+    const demoted = await api.call(`/api/admin/users/${member.data.user.id}`, {
+      method: "PATCH",
+      cookie: admin.cookie,
+      body: { role: "user" },
+    });
+    assert.equal((await demoted.json()).user.role, "user");
     assert.equal((await api.call("/api/admin/summary", { cookie: user.cookie })).status, 403);
 
     const disabled = await api.call(`/api/admin/users/${member.data.user.id}`, {

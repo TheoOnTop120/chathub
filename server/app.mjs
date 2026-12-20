@@ -343,7 +343,7 @@ export function createApiServer({
 
   function requireAdmin(request) {
     const user = requireUser(database, request);
-    if (!adminIdentity || user.email.toLowerCase() !== adminIdentity) {
+    if (user.role !== "admin") {
       throw new HttpError(403, "Accès réservé à l'administrateur.");
     }
     return user;
@@ -431,6 +431,45 @@ export function createApiServer({
 
       if (method === "GET" && path === "/api/auth/me") {
         send(response, 200, { user: publicUser(user) });
+        return;
+      }
+
+      if (method === "PATCH" && path === "/api/auth/me") {
+        const body = await readJson(request);
+        const allowedFields = new Set(["displayName", "username"]);
+        if (
+          Object.keys(body).length === 0 ||
+          Object.keys(body).some((field) => !allowedFields.has(field))
+        ) {
+          throw new HttpError(400, "Seuls le nom affiché et l'identifiant peuvent être modifiés.");
+        }
+        const displayName =
+          body.displayName === undefined
+            ? user.display_name
+            : requireString(body.displayName, "Nom affiché", 1, 60);
+        const username =
+          body.username === undefined
+            ? user.username
+            : requireString(body.username, "Identifiant", 3, 20);
+        if (!/^[a-z\d_]+$/i.test(username)) {
+          throw new HttpError(
+            400,
+            "L'identifiant accepte uniquement lettres, chiffres et underscore.",
+          );
+        }
+        try {
+          database
+            .prepare("UPDATE users SET display_name = ?, username = ? WHERE id = ?")
+            .run(displayName, username, user.id);
+        } catch (error) {
+          if (error.errcode === 2067 || /UNIQUE constraint failed/.test(error.message)) {
+            throw new HttpError(409, "Cet identifiant est déjà utilisé.");
+          }
+          throw error;
+        }
+        send(response, 200, {
+          user: publicUser(database.prepare("SELECT * FROM users WHERE id = ?").get(user.id)),
+        });
         return;
       }
 

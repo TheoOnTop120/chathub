@@ -109,6 +109,12 @@ export const apiClient = {
   currentUser() {
     return request<{ user: ApiUser }>("/auth/me");
   },
+  updateProfile(values: { displayName?: string; username?: string }) {
+    return request<{ user: ApiUser }>("/auth/me", {
+      method: "PATCH",
+      body: JSON.stringify(values),
+    });
+  },
   changePassword(currentPassword: string, newPassword: string) {
     return request<{ ok: boolean }>("/auth/change-password", {
       method: "POST",

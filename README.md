@@ -13,9 +13,10 @@ installable comme PWA. Version **0.4.0**.
 - Playwright (projets desktop et mobile) pour les tests end-to-end
 - ESLint + Prettier pour la qualité de code
 
-L'interface fonctionne encore en mode démonstration autonome avec les données du navigateur.
-Une API auto-hébergée est disponible pour les comptes et les conversations privées; le
-branchement de l'interface sur cette API reste à faire.
+L'interface utilise l'API Node.js et SQLite de l'instance pour les comptes, les contacts,
+les conversations et les messages. Les préférences d'affichage sont conservées dans le
+navigateur. La création des comptes est réservée à l'administration; l'inscription publique
+n'est pas disponible.
 
 ## Identité visuelle
 
@@ -25,24 +26,15 @@ aucune police n'est chargée depuis un service externe.
 
 ## Fonctionnalités
 
-- **Discuter** : liste de conversations, sélection d'une discussion, envoi de messages avec
-  horodatage et séparateurs « Aujourd'hui » / « Hier ».
-- **Rechercher** : filtrage des conversations par nom ou dernier message, et des contacts par
-  nom ou pseudo.
-- **Organiser** : épingler, archiver/désarchiver, marquer comme lu/non lu, supprimer une
-  conversation.
-- **Messages** : réactions, réponse avec citation, édition, copie et suppression avec dialogue
-  de confirmation.
-- **Profil** : nom d'affichage, identifiant, biographie, statut de disponibilité et avatar image
-  (stocké en local).
-- **Thème** : interface sombre permanente, avec fond graphite, surfaces sobres et accent turquoise.
-- **Contacts et groupes** : consultation du répertoire, création d'une conversation depuis un
-  contact, création de groupes et gestion des membres.
-- **Notifications** : liste de démonstration avec lecture individuelle/globale et suppression.
+- **Discussions** : conversations privées, messages persistants, édition et suppression des
+  messages envoyés, actualisation périodique et manuelle.
+- **Contacts** : recherche des comptes actifs et démarrage d'une conversation privée.
+- **Profil** : consultation du compte connecté et modification du nom affiché et de l'identifiant.
+- **Administration** : résumé, comptes, rôles, activation, réinitialisation des mots de passe,
+  conversations et modération des messages.
+- **Paramètres** : préférences d'affichage conservées localement.
 - **PWA** : installation sur l'appareil, ressources mises en cache et fonctionnement hors ligne
-  après un premier chargement.
-- **Stockage local** : conversations, messages, profil, préférences, notifications et groupes
-  conservés dans le navigateur.
+  pour les ressources de l'interface; une connexion à l'API reste nécessaire pour les données.
 
 ## Structure du projet
 
@@ -52,18 +44,15 @@ src/
   main.tsx                # point d'entrée React
   components/
     layout/               # en-tête, pied de page et layout applicatif
-    profile/              # formulaire de profil
     settings/             # préférences et paramètres
     ui/                   # Avatar, icônes, toggles, toasts, dialogue de confirmation
     legal/                # pages Mentions légales et Confidentialité
     ErrorBoundary.tsx
   contexts/               # AppContext et ToastContext
-  data/                   # données de démonstration (conversations, messages, etc.)
+  data/                   # préférences et version de l'application
   hooks/                  # useToast
-  lib/                    # storage.ts (+ storage.test.ts)
-  pages/                  # accueil, connexion, discussions, contacts, groupes,
-                          # notifications, profil, paramètres et page introuvable
-  services/               # dataService (accès aux données)
+  pages/                  # accueil, connexion, discussions, contacts, profil, admin et paramètres
+  services/               # client API
   styles/global.css       # l'unique feuille de style (sombre, un accent, zéro dégradé)
   test/                   # setup.ts (mocks Vitest)
   types/                  # types partagés
@@ -82,7 +71,7 @@ dist/                     # build de production (généré)
 ```bash
 npm ci                   # installer exactement les dépendances du lockfile
 npm run dev              # serveur de développement (http://localhost:5173)
-npm run api              # API Node (http://127.0.0.1:3001)
+npm run api              # API Node (http://127.0.0.1:3002)
 npm run api:watch        # API avec redémarrage automatique
 npm run test:api         # tests d'intégration de l'API (Node 22.13+)
 npm run build            # vérification TypeScript puis build de production
@@ -104,20 +93,12 @@ npx playwright install --with-deps chromium
 `PLAYWRIGHT_BASE_URL` permet de cibler une autre URL (par défaut `http://localhost:5173`).
 Le serveur de test est réutilisé s'il tourne déjà.
 
-## Stockage local
+## Préférences locales
 
-Deux clés sont utilisées :
-
-- `chathub-state` : état de l'application, au **format v1**
-  (`version`, `conversations`, `messages`, `profile`, `preferences`, ainsi que les données de
-  démonstration persistées selon l'intégration). Les données sont validées à la lecture ; une
-  entrée non versionnée (v0) est migrée automatiquement vers v1, une version future est ignorée.
-- `chathub-privacy` : préférences de confidentialité de la page Paramètres.
-
-Les erreurs d'accès à `localStorage` (quota dépassé, stockage désactivé) sont tolérées :
-l'application continue à fonctionner en mémoire. Le bouton **Réinitialiser les données de
-démonstration** (Paramètres) efface `chathub-state` et `chathub-privacy` après confirmation puis
-recharge la page.
+La clé `chathub-preferences` conserve uniquement les préférences d'affichage. Comptes,
+conversations et messages sont lus et modifiés via l'API. À l'ouverture d'une page authentifiée,
+les anciennes clés de démonstration (`chathub-state`, `chathub-groups`, `chathub-privacy`) sont
+supprimées.
 
 ## PWA
 
@@ -133,8 +114,10 @@ sont précachés pour un fonctionnement hors ligne après la première visite.
 
 ## Déploiement Docker sur le serveur Theo
 
-L'instance publique est servie en mode démonstration sur
-**https://chathub.theoserver.duckdns.org**.
+Le domaine public **https://chathub.theoserver.duckdns.org** correspond au déploiement précédent.
+L'API Node/SQLite n'y est pas configurée; le déploiement de cette version nécessite donc de
+configurer et vérifier le proxy `/api/` vers l'API avant publication. Aucun déploiement n'est
+effectué par les commandes de développement ou de test décrites ici.
 
 - Le `Dockerfile` construit l'application (`npm ci`, `npm run build`) puis la sert avec Nginx
   alpine. Le service worker PWA est généré pendant le build.
@@ -162,10 +145,9 @@ Toute modification du code source est publiée en reconstruisant l'image. Les in
 sont lues au runtime depuis `/config.json` : éditer `/home/theo7/chathub/config/config.json`
 suffit, sans rebuild.
 
-L'API Node/SQLite (`server/`) n'est **pas déployée** sur ce domaine : l'instance publique est la
-démonstration autonome. Si elle est activée plus tard, elle devra écouter sur `127.0.0.1`,
-avec `COOKIE_SECURE=true`, `CORS_ORIGINS=https://chathub.theoserver.duckdns.org` et un proxy
-`/api/` dédié.
+L'API doit écouter sur `127.0.0.1`, avec `COOKIE_SECURE=true`, une origine autorisée dans
+`CORS_ORIGINS` et un proxy `/api/` dédié. Vérifier l'authentification et les accès admin après
+configuration, avant toute publication.
 
 La CI (`.github/workflows/ci.yml`) s'exécute sur chaque `push` et `pull_request` : `npm ci`,
 lint, vérification Prettier, tests unitaires et API, installation de Chromium, tests E2E puis
@@ -179,25 +161,16 @@ Leurs contenus sont renseignés dans `config/config.json` (déploiement) ou `pub
 (développement). Les informations sur les composants tiers sont regroupées dans ce README,
 et la licence des polices Geist dans `public/fonts/LICENSE-Geist.txt`.
 
-## Fonctionnalités réelles vs démonstration
+## Fonctionnement et limites
 
-- **Réel et fonctionnel localement** : envoi de messages, réactions, réponses, édition,
-  suppression, recherche, épinglage/archivage, profil, préférences d'interface, PWA et
-  persistance dans le navigateur.
-- **Backend disponible, interface pas encore connectée** : l'API gère l'inscription, les
-  sessions, la recherche d'utilisateurs et les conversations privées avec messages persistants.
-  L'interface React utilise encore `localStorage`; ses conversations ne sont donc pas encore
-  partagées entre comptes ou appareils.
-- Les contacts/groupes/notifications de l'interface restent des données de démonstration. Les
-  groupes ne disposent pas encore d'API de discussion, les sessions ne vérifient pas l'adresse
-  e-mail et les messages ne sont pas diffusés en temps réel.
-- Les **notifications** affichées ne sont jamais poussées par un serveur : seules les actions de
-  l'utilisateur (marquer comme lu, effacer, supprimer) modifient la liste, conservée localement
-  selon l'intégration.
-- Les **groupes** et les **préférences de notification/confidentialité** sont des données de
-  démonstration : elles peuvent être modifiées et conservées dans le stockage local, mais elles
-  ne produisent aucun effet hors de l'appareil.
-- La recherche est locale : elle ne porte que sur les données présentes dans le navigateur.
+- Les conversations prises en charge sont privées et à deux participants; les groupes et les
+  notifications ne sont pas proposés faute d'API backend correspondante.
+- La recherche porte sur les comptes actifs. L'inscription publique n'est pas disponible; un
+  administrateur crée les comptes.
+- Les messages sont actualisés périodiquement lorsque la discussion est visible, sans diffusion
+  temps réel.
+- Les préférences d'affichage restent locales. Les données de compte et les conversations sont
+  gérées par l'API et stockées dans SQLite.
 
 ## Accessibilité et limites connues
 
@@ -207,9 +180,8 @@ et la licence des polices Geist dans `public/fonts/LICENSE-Geist.txt`.
   et les dialogues de confirmation se ferment avec Échap en restaurant le focus.
 - Les rôles ARIA (`dialog`, `menu`, `switch`, `radiogroup`, `log`, `separator`) sont utilisés pour
   les composants interactifs ; le réglage « Animations » permet de réduire les transitions.
-- Limites : pas de synchronisation multi-appareils, pas de chiffrement des données, avatar
-  enregistré en data URL (soumis au quota de `localStorage`), recherche limitée aux données
-  locales et PWA indisponible hors HTTPS/localhost.
+- Limites : pas de diffusion temps réel, pas de chiffrement applicatif des messages et accès aux
+  données indisponible hors connexion à l'API. La PWA nécessite HTTPS ou `localhost`.
 
 ## Composants tiers
 
