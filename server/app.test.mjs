@@ -141,16 +141,88 @@ test("the admin creates accounts and users choose their final password", async (
     });
     assert.equal(changed.status, 200);
 
+    // L'ancien cookie ne doit plus permettre d'accéder aux routes protégées.
     const afterChange = await api.call("/api/auth/me", { cookie: firstLogin.cookie });
-    assert.equal((await afterChange.json()).user.mustChangePassword, false);
+    assert.equal(afterChange.status, 401);
+
+    // L'ancien mot de passe ne fonctionne plus.
     assert.equal(
       (await api.login(created.data.user.email, created.data.temporaryPassword)).response.status,
       401,
     );
+    // Le nouveau mot de passe permet de se reconnecter.
     assert.equal(
       (await api.login(created.data.user.email, "mon-nouveau-mot-de-passe-2026")).response.status,
       200,
     );
+  } finally {
+    await api.close();
+  }
+});
+
+test("le changement de mot de passe révoque toutes les sessions de l'utilisateur", async () => {
+  const api = await setup();
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const created = await api.createAccount(admin.cookie);
+    const firstLogin = await api.login(created.data.user.email, created.data.temporaryPassword);
+
+    // Ouvre une deuxième session pour le même utilisateur.
+    const secondLogin = await api.login(created.data.user.email, created.data.temporaryPassword);
+    assert.equal(secondLogin.response.status, 200);
+
+    // Change le mot de passe avec la première session.
+    const changed = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: firstLogin.cookie,
+      body: {
+        currentPassword: created.data.temporaryPassword,
+        newPassword: "mon-nouveau-mot-de-passe-2026",
+      },
+    });
+    assert.equal(changed.status, 200);
+
+    // La première session est révoquée.
+    assert.equal((await api.call("/api/auth/me", { cookie: firstLogin.cookie })).status, 401);
+    // La deuxième session est aussi révoquée.
+    assert.equal((await api.call("/api/auth/me", { cookie: secondLogin.cookie })).status, 401);
+
+    // Seule une nouvelle connexion avec le nouveau mot de passe fonctionne.
+    assert.equal(
+      (await api.login(created.data.user.email, "mon-nouveau-mot-de-passe-2026")).response.status,
+      200,
+    );
+  } finally {
+    await api.close();
+  }
+});
+
+test("un changement de mot de passe échoué ne révoque aucune session", async () => {
+  const api = await setup();
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const created = await api.createAccount(admin.cookie);
+    const login = await api.login(created.data.user.email, created.data.temporaryPassword);
+
+    // Mot de passe actuel incorrect.
+    const wrong = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: "mauvais-mot-de-passe", newPassword: "un-nouveau-mdp-2026" },
+    });
+    assert.equal(wrong.status, 401);
+
+    // Nouveau mot de passe trop court.
+    const short = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: created.data.temporaryPassword, newPassword: "trop-court" },
+    });
+    assert.equal(short.status, 400);
+
+    // La session est toujours valide après les échecs.
+    const stillValid = await api.call("/api/auth/me", { cookie: login.cookie });
+    assert.equal(stillValid.status, 200);
   } finally {
     await api.close();
   }

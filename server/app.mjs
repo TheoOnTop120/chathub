@@ -540,6 +540,8 @@ export function createApiServer({
         database
           .prepare("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?")
           .run(await hashPassword(newPassword), user.id);
+        database.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
+        clearSessionCookie(response, secureCookie);
         send(response, 200, { ok: true });
         return;
       }
