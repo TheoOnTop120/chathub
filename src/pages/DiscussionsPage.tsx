@@ -455,8 +455,7 @@ export function DiscussionsPage() {
               ) : (
                 messages.map((message, index) => {
                   const day = dayLabel(message.sentAt);
-                  const showDay =
-                    index === 0 || day !== dayLabel(messages[index - 1].sentAt);
+                  const showDay = index === 0 || day !== dayLabel(messages[index - 1].sentAt);
                   const outgoing = message.senderId === user?.id;
                   return (
                     <div className="discussions-message" key={message.id}>
