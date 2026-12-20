@@ -35,8 +35,7 @@ aucune police n'est chargée depuis un service externe.
   de confirmation.
 - **Profil** : nom d'affichage, identifiant, biographie, statut de disponibilité et avatar image
   (stocké en local).
-- **Thèmes** : sombre, clair ou synchronisé avec les préférences système ; le choix est partagé
-  entre l'en-tête et la page Paramètres et survit au rechargement.
+- **Thème** : interface sombre permanente, avec fond graphite, surfaces sobres et accent turquoise.
 - **Contacts et groupes** : consultation du répertoire, création d'une conversation depuis un
   contact, création de groupes et gestion des membres.
 - **Notifications** : liste de démonstration avec lecture individuelle/globale et suppression.
