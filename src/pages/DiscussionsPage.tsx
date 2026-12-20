@@ -46,6 +46,8 @@ export function DiscussionsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ApiMessage | null>(null);
+  const conversationsRequestId = useRef(0);
+  const messagesRequestId = useRef(0);
   const messagesRef = useRef<HTMLDivElement>(null);
 
   const active = conversations.find((conversation) => conversation.id === activeId) ?? null;
@@ -61,8 +63,9 @@ export function DiscussionsPage() {
           setMustChangePassword(true);
           return;
         }
+        const requestId = ++conversationsRequestId.current;
         const { conversations: list } = await apiClient.conversations();
-        if (!mounted) return;
+        if (!mounted || requestId !== conversationsRequestId.current) return;
         setConversations(list);
         setActiveId(
           list.find((item) => item.id === initialConversationId)?.id ?? list[0]?.id ?? null,
@@ -93,10 +96,11 @@ export function DiscussionsPage() {
     let mounted = true;
     const interval = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
+      const requestId = ++conversationsRequestId.current;
       void apiClient
         .conversations()
         .then(({ conversations: list }) => {
-          if (mounted) setConversations(list);
+          if (mounted && requestId === conversationsRequestId.current) setConversations(list);
         })
         .catch((requestError: unknown) => {
           if (mounted) setError(requestError instanceof Error ? requestError.message : "Erreur.");
@@ -116,18 +120,21 @@ export function DiscussionsPage() {
     }
     let mounted = true;
     setMessagesLoading(true);
-    const refreshMessages = () =>
+    const refreshMessages = () => {
+      const requestId = ++messagesRequestId.current;
       apiClient
         .messages(activeId)
         .then(({ messages: list }) => {
-          if (mounted) setMessages(list);
+          if (mounted && requestId === messagesRequestId.current) setMessages(list);
         })
         .catch((requestError: unknown) => {
-          if (mounted) setError(requestError instanceof Error ? requestError.message : "Erreur.");
+          if (mounted && requestId === messagesRequestId.current)
+            setError(requestError instanceof Error ? requestError.message : "Erreur.");
         })
         .finally(() => {
-          if (mounted) setMessagesLoading(false);
+          if (mounted && requestId === messagesRequestId.current) setMessagesLoading(false);
         });
+    };
     void refreshMessages();
     void apiClient.markConversationRead(activeId).catch(() => undefined);
     setConversations((previous) =>
@@ -180,8 +187,9 @@ export function DiscussionsPage() {
     setQuery("");
     setResults([]);
     try {
+      const requestId = ++conversationsRequestId.current;
       const { conversations: list } = await apiClient.conversations();
-      setConversations(list);
+      if (requestId === conversationsRequestId.current) setConversations(list);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Erreur.");
     }
@@ -195,6 +203,7 @@ export function DiscussionsPage() {
         conversation,
         ...prev.filter((item) => item.id !== conversation.id),
       ]);
+      conversationsRequestId.current += 1;
       setActiveId(conversation.id);
       setSearchParams({ conversation: conversation.id });
       setQuery("");
@@ -214,8 +223,9 @@ export function DiscussionsPage() {
       const { message } = await apiClient.sendMessage(activeId, text);
       setMessages((prev) => [...prev, message]);
       setDraft("");
+      const requestId = ++conversationsRequestId.current;
       const { conversations: list } = await apiClient.conversations();
-      setConversations(list);
+      if (requestId === conversationsRequestId.current) setConversations(list);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Message non envoyé.");
     } finally {
@@ -227,11 +237,13 @@ export function DiscussionsPage() {
     setRefreshing(true);
     setError("");
     try {
+      const conversationId = ++conversationsRequestId.current;
       const { conversations: list } = await apiClient.conversations();
-      setConversations(list);
+      if (conversationId === conversationsRequestId.current) setConversations(list);
       if (activeId) {
+        const messageId = ++messagesRequestId.current;
         const { messages: latest } = await apiClient.messages(activeId);
-        setMessages(latest);
+        if (messageId === messagesRequestId.current) setMessages(latest);
       }
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Actualisation impossible.");
@@ -259,6 +271,8 @@ export function DiscussionsPage() {
   async function deleteMessage() {
     if (!deleteTarget) return;
     const messageId = deleteTarget.id;
+    conversationsRequestId.current += 1;
+    messagesRequestId.current += 1;
     setDeleteTarget(null);
     setError("");
     try {

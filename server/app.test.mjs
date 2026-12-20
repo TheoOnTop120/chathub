@@ -272,6 +272,31 @@ test("private conversations are persisted and moderated by the admin", async () 
       aliceAccount.data.user.displayName,
     );
 
+    const secondSent = await api.call(`/api/conversations/${conversation.id}/messages`, {
+      method: "POST",
+      cookie: alice.cookie,
+      body: { text: "Message supprimé par son auteur" },
+    });
+    const { message: authorMessage } = await secondSent.json();
+    const forbiddenDelete = await api.call(`/api/messages/${authorMessage.id}`, {
+      method: "DELETE",
+      cookie: bob.cookie,
+    });
+    assert.equal(forbiddenDelete.status, 403);
+
+    const authorDelete = await api.call(`/api/messages/${authorMessage.id}`, {
+      method: "DELETE",
+      cookie: alice.cookie,
+    });
+    assert.equal(authorDelete.status, 200);
+    const remainingMessages = await api.call(`/api/conversations/${conversation.id}/messages`, {
+      cookie: alice.cookie,
+    });
+    assert.deepEqual(
+      (await remainingMessages.json()).messages.map((item) => item.id),
+      [message.id],
+    );
+
     assert.equal(
       (
         await api.call(`/api/admin/messages/${message.id}`, {

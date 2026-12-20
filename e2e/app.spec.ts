@@ -204,9 +204,36 @@ test.describe("messagerie réelle", () => {
 
     await pageA.getByLabel("Votre message").fill("Message à supprimer");
     await pageA.getByRole("button", { name: /Envoyer/ }).click();
+    const conversationId = new URL(pageA.url()).searchParams.get("conversation");
+    expect(conversationId).not.toBeNull();
+    const messagesBeforeDeleteResponse = await contextA.request.get(
+      `/api/conversations/${conversationId}/messages`,
+    );
+    const messagesBeforeDelete = (await messagesBeforeDeleteResponse.json()) as {
+      messages: Array<{ id: string; text: string }>;
+    };
+    const messageToDelete = messagesBeforeDelete.messages.find(
+      (message) => message.text === "Message à supprimer",
+    );
+    expect(messageToDelete).toBeDefined();
+
     await pageA.getByRole("button", { name: "Supprimer" }).last().click();
     await pageA.getByRole("dialog").getByRole("button", { name: "Supprimer" }).click();
-    await expect(pageA.getByText("Message à supprimer")).toHaveCount(0);
+    await expect(
+      pageA.locator(".discussions-bubble", { hasText: "Message à supprimer" }),
+    ).toHaveCount(0);
+    await expect(
+      pageA.locator(".discussions-conv__copy small", { hasText: "Message à supprimer" }),
+    ).toHaveCount(0);
+    const messagesAfterDeleteResponse = await contextA.request.get(
+      `/api/conversations/${conversationId}/messages`,
+    );
+    const messagesAfterDelete = (await messagesAfterDeleteResponse.json()) as {
+      messages: Array<{ id: string; text: string }>;
+    };
+    expect(messagesAfterDelete.messages.some((message) => message.id === messageToDelete!.id)).toBe(
+      false,
+    );
 
     const contextB = await browser.newContext({ baseURL: BASE_URL });
     const pageB = await contextB.newPage();
