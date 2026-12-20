@@ -39,3 +39,5 @@ data/*.sqlite-wal
 # Test results
 test-results/
 playwright-report/
+
+*.txt
