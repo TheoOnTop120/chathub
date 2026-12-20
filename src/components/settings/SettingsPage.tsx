@@ -101,7 +101,7 @@ export function SettingsPage({
               <span className="account-info__value">{ctx.user.email}</span>
             </div>
             <div className="account-info__row">
-              <span className="account-info__label">Bio</span>
+              <span className="account-info__label">Rôle</span>
               <span className="account-info__value">
                 {ctx.user.role === "admin" ? "Administrateur" : "Utilisateur"}
               </span>
