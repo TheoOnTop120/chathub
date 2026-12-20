@@ -308,8 +308,6 @@ export function DiscussionsPage() {
     );
   }
 
-  let previousDay = "";
-
   return (
     <div className={`discussions-page${active ? " has-active" : ""}`}>
       <aside className="discussions-sidebar" aria-label="Vos conversations">
@@ -455,10 +453,10 @@ export function DiscussionsPage() {
               ) : messages.length === 0 ? (
                 <p className="discussions-empty">Aucun message pour le moment.</p>
               ) : (
-                messages.map((message) => {
+                messages.map((message, index) => {
                   const day = dayLabel(message.sentAt);
-                  const showDay = day !== previousDay;
-                  previousDay = day;
+                  const showDay =
+                    index === 0 || day !== dayLabel(messages[index - 1].sentAt);
                   const outgoing = message.senderId === user?.id;
                   return (
                     <div className="discussions-message" key={message.id}>
