@@ -3,7 +3,7 @@ import type { UserProfile } from "../types/profile";
 export const defaultProfile: UserProfile = {
   displayName: "Théo Liégeois",
   username: "theo7",
-  bio: "Développeur et passionné d'auto-hébergement. Toujours partant pour discuter.",
+  bio: "Créateur et développeur de l'application",
   status: "online",
   avatarDataUrl: null,
 };
