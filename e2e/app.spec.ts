@@ -18,7 +18,9 @@ function makeAccount() {
 
 async function adminContext(browser: Browser): Promise<BrowserContext> {
   const context = await browser.newContext({ baseURL: BASE_URL });
-  const response = await context.request.post("/api/auth/login", { data: ADMIN });
+  const response = await context.request.post("/api/auth/login", {
+    data: ADMIN,
+  });
   expect(response.ok()).toBeTruthy();
   return context;
 }

@@ -6,7 +6,10 @@ const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: true,
+  // Les projets desktop et mobile tournent séquentiellement : chacun démarre
+  // ses propres serveurs webServer (Vite + API sur ports dédiés). Le parallelisme
+  // inter-projets provoquerait des conflits de ports.
+  fullyParallel: false,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
   reporter: isCI ? "github" : "list",
@@ -28,14 +31,16 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "npm run api",
-      url: "http://127.0.0.1:3002/api/health",
-      reuseExistingServer: !isCI,
+      command: "node server/index.mjs",
+      url: "http://127.0.0.1:3099/api/health",
+      reuseExistingServer: true,
       timeout: 60_000,
       env: {
-        PORT: "3002",
+        PORT: "3099",
+        HOST: "127.0.0.1",
         DATABASE_PATH: ":memory:",
         COOKIE_SECURE: "false",
+        CORS_ORIGINS: "http://localhost:5173,http://127.0.0.1:3099",
         ADMIN_EMAIL: "admin@chathub.test",
         ADMIN_PASSWORD: "mot-de-passe-admin-de-test-2026",
         AUTH_RATE_LIMIT_MAX: "200",
@@ -46,6 +51,9 @@ export default defineConfig({
       url: baseURL,
       reuseExistingServer: true,
       timeout: 60_000,
+      env: {
+        VITE_API_PROXY_TARGET: "http://127.0.0.1:3099",
+      },
     },
   ],
 });
