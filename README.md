@@ -114,9 +114,9 @@ sont précachés pour un fonctionnement hors ligne après la première visite.
 
 ## Déploiement Docker sur le serveur Theo
 
-Le domaine public **https://chathub.theoserver.duckdns.org** correspond au déploiement précédent.
-L'API Node/SQLite n'y est pas configurée; le déploiement de cette version nécessite donc de
-configurer et vérifier le proxy `/api/` vers l'API avant publication. Aucun déploiement n'est
+Le domaine public **https://chathub.theoserver.duckdns.org** est servi par Nginx Proxy Manager, qui
+termine le TLS et reverse-proxy les requêtes vers les conteneurs `chathub-web` (interface) et
+`chathub-api` (API Node/SQLite) sur le réseau `nginx-proxy-manager_default`. Aucun déploiement n'est
 effectué par les commandes de développement ou de test décrites ici.
 
 - Le `Dockerfile` construit l'application (`npm ci`, `npm run build`) puis la sert avec Nginx
