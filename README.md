@@ -1,7 +1,7 @@
 # ChatHub
 
 ChatHub est une application de messagerie en français, utilisable dans le navigateur et
-installable comme PWA. Version **0.1.0**.
+installable comme PWA. Version **0.4.0**.
 
 ## Stack
 
@@ -52,19 +52,18 @@ src/
   App.tsx                 # routeur et gestionnaire d'erreurs
   main.tsx                # point d'entrée React
   components/
-    chat/                 # liste, éléments, panneau de chat, bulles de message
-    layout/               # en-tête et layout applicatif
+    layout/               # en-tête, pied de page et layout applicatif
     profile/              # formulaire de profil
     settings/             # préférences et paramètres
     ui/                   # Avatar, icônes, toggles, toasts, dialogue de confirmation
     legal/                # pages Mentions légales et Confidentialité
     ErrorBoundary.tsx
-  contexts/               # AppContext, ThemeContext, ToastContext
+  contexts/               # AppContext et ToastContext
   data/                   # données de démonstration (conversations, messages, etc.)
   hooks/                  # useToast
   lib/                    # storage.ts (+ storage.test.ts)
-  pages/                  # ChatPage, ContactsPage, GroupsPage, NotificationsPage,
-                          # ProfilePage, SettingsPage, NotFoundPage
+  pages/                  # accueil, connexion, discussions, contacts, groupes,
+                          # notifications, profil, paramètres et page introuvable
   services/               # dataService (accès aux données)
   styles/global.css       # l'unique feuille de style (sombre, un accent, zéro dégradé)
   test/                   # setup.ts (mocks Vitest)
@@ -223,13 +222,10 @@ paquets installés (`node_modules/<paquet>/LICENSE`) et dans les dépôts offici
 | @eslint/js                  |  9.39.5 | MIT        | https://eslint.org                                       |
 | @playwright/test            |  1.65.1 | Apache-2.0 | https://playwright.dev                                   |
 | @testing-library/jest-dom   |   8.0.0 | MIT        | https://github.com/testing-library/jest-dom              |
-| @testing-library/react      |  16.3.3 | MIT        | https://github.com/testing-library/react-testing-library |
-| @testing-library/user-event | 14.6.13 | MIT        | https://github.com/testing-library/user-event            |
 | @types/node                 | 26.6.11 | MIT        | https://github.com/DefinitelyTyped/DefinitelyTyped       |
 | @types/react                |  19.3.3 | MIT        | https://github.com/DefinitelyTyped/DefinitelyTyped       |
 | @types/react-dom            |  19.3.0 | MIT        | https://github.com/DefinitelyTyped/DefinitelyTyped       |
 | @vitejs/plugin-react        |   6.3.0 | MIT        | https://github.com/vitejs/vite-plugin-react              |
-| @vitest/ui                  |   5.1.2 | MIT        | https://vitest.dev                                       |
 | eslint                      |  9.39.5 | MIT        | https://eslint.org                                       |
 | eslint-config-prettier      |  10.1.9 | MIT        | https://github.com/prettier/eslint-config-prettier       |
 | eslint-plugin-jsx-a11y      |  6.10.2 | MIT        | https://github.com/jsx-eslint/eslint-plugin-jsx-a11y     |
