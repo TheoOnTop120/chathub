@@ -150,12 +150,13 @@ function adminPublicUser(user) {
   };
 }
 
-function createRateLimiter(maximum = 10) {
+function createRateLimiter(maximum = 10, trustedProxies = []) {
   const attempts = new Map();
   const windowMs = 15 * 60 * 1000;
 
   return (request, identity) => {
-    const key = `${request.socket.remoteAddress ?? "unknown"}:${identity}`;
+    const ip = getClientIp(request, trustedProxies);
+    const key = `${ip ?? "unknown"}:${identity}`;
     const now = Date.now();
     const current = attempts.get(key);
     if (!current || now - current.startedAt >= windowMs) {
@@ -166,6 +167,118 @@ function createRateLimiter(maximum = 10) {
     if (current.count > maximum)
       throw new HttpError(429, "Trop de tentatives. Réessayez plus tard.");
   };
+}
+
+/**
+ * Normalise une adresse IP : supprime le préfixe ::ffff: des adresses IPv4-mapped IPv6.
+ */
+function normalizeIp(ip) {
+  if (typeof ip !== "string" || ip.length === 0) return ip;
+  const mapped = /^::ffff:([\d.]+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  return ip;
+}
+
+/**
+ * Transforme une adresse IPv4 en entier 32 bits. Retourne null pour toute adresse non IPv4.
+ */
+function ipToInteger(ip) {
+  const parts = ip.split(".");
+  if (
+    parts.length !== 4 ||
+    !parts.every((part) => /^\d+$/.test(part) && Number(part) >= 0 && Number(part) <= 255)
+  ) {
+    return null;
+  }
+  return (
+    (Number(parts[0]) << 24) | (Number(parts[1]) << 16) | (Number(parts[2]) << 8) | Number(parts[3])
+  );
+}
+
+/**
+ * Vérifie qu'une adresse IPv4 appartient à un réseau CIDR.
+ * Retourne false pour les adresses IPv6 (pas de prise en charge CIDR IPv6).
+ */
+function isIpInCidr(ip, cidr) {
+  const normalizedIp = normalizeIp(ip);
+  const ipInt = ipToInteger(normalizedIp);
+  if (ipInt === null) return false;
+
+  const slash = cidr.indexOf("/");
+  if (slash === -1) return normalizedIp === cidr;
+
+  const network = cidr.slice(0, slash);
+  const prefix = Number.parseInt(cidr.slice(slash + 1), 10);
+  const networkInt = ipToInteger(network);
+  if (networkInt === null || Number.isNaN(prefix) || prefix < 0 || prefix > 32) {
+    return false;
+  }
+
+  const mask = (0xffffffff << (32 - prefix)) >>> 0;
+  return (ipInt & mask) === (networkInt & mask);
+}
+
+/**
+ * Sépare un en-tête X-Forwarded-For en liste d'adresses IP, de gauche à droite.
+ */
+function parseIpList(header) {
+  if (typeof header !== "string") return [];
+  return header
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Vérifie qu'une adresse IP figure dans la liste des proxies de confiance
+ * (correspondance exacte ou inclusion CIDR).
+ */
+export function isTrustedProxy(ip, trustedProxies) {
+  const normalized = normalizeIp(ip);
+  return trustedProxies.some((proxy) => {
+    const normalizedProxy = normalizeIp(proxy);
+    return normalized === normalizedProxy || isIpInCidr(normalized, normalizedProxy);
+  });
+}
+
+/**
+ * Récupère l'adresse IP réelle du client derrière un ou plusieurs proxies de confiance.
+ *
+ * Stratégie :
+ * 1. La connexion TCP immédiate (request.socket.remoteAddress) est toujours la
+ *    source de vérité pour savoir si l'on fait confiance au dernier intermédiaire.
+ * 2. Si cette IP n'est pas un proxy de confiance, elle est retournée telle quelle
+ *    (aucun en-tête HTTP n'est consulté).
+ * 3. Si c'est un proxy de confiance, on remonte X-Forwarded-For de droite à gauche
+ *    (le plus proche du serveur vers le plus lointain), en sautant les adresses
+ *    qui sont elles-mêmes des proxies de confiance. La première adresse qui n'est
+ *    pas un proxy de confiance est l'IP client.
+ *
+ * Cette approche ne fait jamais confiance à une valeur contrôlée par le client
+ * sans avoir d'abord validé que la connexion TCP provient d'un proxy autorisé.
+ */
+export function getClientIp(request, trustedProxies) {
+  const remote = request.socket.remoteAddress ?? "";
+  const normalizedRemote = normalizeIp(remote);
+
+  if (!isTrustedProxy(normalizedRemote, trustedProxies)) {
+    return normalizedRemote;
+  }
+
+  const forwarded = parseIpList(request.headers["x-forwarded-for"]);
+  let clientIp = normalizedRemote;
+
+  for (let i = forwarded.length - 1; i >= 0; i--) {
+    const ip = normalizeIp(forwarded[i]);
+    if (isTrustedProxy(ip, trustedProxies)) {
+      clientIp = ip;
+    } else {
+      clientIp = ip;
+      break;
+    }
+  }
+
+  return clientIp;
 }
 
 async function hashPassword(password) {
@@ -332,12 +445,14 @@ export function createApiServer({
   allowedOrigins,
   secureCookie = false,
   adminEmail = "",
+  trustedProxies = [],
 }) {
   if (!database) throw new TypeError("database is required");
   const origins = new Set(allowedOrigins ?? DEFAULT_ORIGINS);
   const configuredLimit = Number(process.env.AUTH_RATE_LIMIT_MAX ?? 10);
   const limitAuthAttempts = createRateLimiter(
     Number.isInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 10,
+    trustedProxies,
   );
   const adminIdentity = adminEmail.trim().toLowerCase();
 

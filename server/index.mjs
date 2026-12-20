@@ -11,6 +11,10 @@ const secureCookie = process.env.COOKIE_SECURE === "true";
 const port = Number(process.env.PORT ?? 3002);
 const host = process.env.HOST ?? "127.0.0.1";
 const adminEmail = process.env.ADMIN_EMAIL ?? "";
+const trustedProxies = (process.env.TRUSTED_PROXY_IPS ?? "")
+  .split(",")
+  .map((ip) => ip.trim())
+  .filter(Boolean);
 
 if (adminEmail && process.env.ADMIN_PASSWORD) {
   const admin = await bootstrapAdminUser({
@@ -24,7 +28,7 @@ if (adminEmail && process.env.ADMIN_PASSWORD) {
 }
 
 const server = createServer(
-  createApiServer({ database, allowedOrigins, secureCookie, adminEmail }),
+  createApiServer({ database, allowedOrigins, secureCookie, adminEmail, trustedProxies }),
 );
 
 server.listen(port, host, () => {

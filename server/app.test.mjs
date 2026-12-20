@@ -4,14 +4,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { bootstrapAdminUser, createApiServer } from "./app.mjs";
+import { bootstrapAdminUser, createApiServer, getClientIp, isTrustedProxy } from "./app.mjs";
 import { openDatabase } from "./db.mjs";
 
 const ADMIN_EMAIL = "admin@chathub.test";
 const ADMIN_PASSWORD = "mot-de-passe-admin-suffisamment-long";
 const ORIGIN = "http://localhost:5173";
 
-async function setup() {
+async function setup(trustedProxies = []) {
   const directory = mkdtempSync(join(tmpdir(), "chathub-api-"));
   const database = openDatabase(join(directory, "test.sqlite"));
   await bootstrapAdminUser({ database, email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
@@ -21,6 +21,7 @@ async function setup() {
       allowedOrigins: [ORIGIN],
       secureCookie: true,
       adminEmail: ADMIN_EMAIL,
+      trustedProxies,
     }),
   );
   await new Promise((resolve, reject) => {
@@ -31,13 +32,14 @@ async function setup() {
   assert.ok(address && typeof address !== "string");
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
-  const call = (path, { method = "GET", cookie, body, origin = ORIGIN } = {}) =>
+  const call = (path, { method = "GET", cookie, body, origin = ORIGIN, extraHeaders = {} } = {}) =>
     fetch(`${baseUrl}${path}`, {
       method,
       headers: {
         ...(origin ? { Origin: origin } : {}),
         ...(cookie ? { Cookie: cookie } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
+        ...extraHeaders,
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
@@ -422,6 +424,94 @@ test("only users with the admin role can access the admin area and manage accoun
     const logout = await api.call("/api/auth/logout", { method: "POST", cookie: admin.cookie });
     assert.equal(logout.status, 200);
     assert.equal((await api.call("/api/auth/me", { cookie: admin.cookie })).status, 401);
+  } finally {
+    await api.close();
+  }
+});
+
+test("isTrustedProxy reconnaît les adresses et CIDR autorisés", () => {
+  const trusted = ["127.0.0.1", "10.0.0.0/8"];
+
+  assert.equal(isTrustedProxy("127.0.0.1", trusted), true);
+  assert.equal(isTrustedProxy("10.0.0.1", trusted), true);
+  assert.equal(isTrustedProxy("10.0.0.50", trusted), true);
+  assert.equal(isTrustedProxy("192.168.1.1", trusted), false);
+
+  assert.equal(isTrustedProxy("::ffff:127.0.0.1", trusted), true);
+  assert.equal(isTrustedProxy("::ffff:10.0.0.1", trusted), true);
+  assert.equal(isTrustedProxy("::ffff:192.168.1.1", trusted), false);
+
+  assert.equal(isTrustedProxy("127.0.0.1", []), false);
+  assert.equal(isTrustedProxy("10.0.0.1", []), false);
+});
+
+test("getClientIp ignore X-Forwarded-For sans proxy de confiance", () => {
+  const request = {
+    socket: { remoteAddress: "203.0.113.5" },
+    headers: { "x-forwarded-for": "1.2.3.4" },
+  };
+  assert.equal(getClientIp(request, []), "203.0.113.5");
+});
+
+test("getClientIp utilise l'IP client depuis X-Forwarded-For derrière proxy de confiance", () => {
+  const trusted = ["127.0.0.1"];
+  const request = {
+    socket: { remoteAddress: "127.0.0.1" },
+    headers: { "x-forwarded-for": "1.2.3.4, 10.0.0.5" },
+  };
+  assert.equal(getClientIp(request, trusted), "10.0.0.5");
+});
+
+test("getClientIp saute les proxies de confiance dans X-Forwarded-For", () => {
+  const trusted = ["127.0.0.1", "10.0.0.1"];
+  const request = {
+    socket: { remoteAddress: "127.0.0.1" },
+    headers: { "x-forwarded-for": "203.0.113.5, 10.0.0.1" },
+  };
+  assert.equal(getClientIp(request, trusted), "203.0.113.5");
+});
+
+test("rate limiting distingue les clients derrière un proxy de confiance", async () => {
+  const api = await setup(["127.0.0.1"]);
+  try {
+    // Client 1 : 10 échecs de connexion
+    for (let i = 0; i < 10; i++) {
+      await api.call("/api/auth/login", {
+        method: "POST",
+        body: { email: "client1@example.org", password: "wrong" },
+        extraHeaders: { "X-Forwarded-For": "10.0.0.1" },
+      });
+    }
+
+    // 11ème tentative : 429 pour client 1
+    const blocked = await api.call("/api/auth/login", {
+      method: "POST",
+      body: { email: "client1@example.org", password: "wrong" },
+      extraHeaders: { "X-Forwarded-For": "10.0.0.1" },
+    });
+    assert.equal(blocked.status, 429);
+
+    // Client 2 : IP différente, pas bloqué
+    const client2 = await api.call("/api/auth/login", {
+      method: "POST",
+      body: { email: "client2@example.org", password: "wrong" },
+      extraHeaders: { "X-Forwarded-For": "10.0.0.2" },
+    });
+    assert.equal(client2.status, 401);
+  } finally {
+    await api.close();
+  }
+});
+
+test("rate limiting ignore X-Forwarded-For falsifié sans proxy de confiance", async () => {
+  const api = await setup([]);
+  try {
+    const forged = await api.call("/api/auth/login", {
+      method: "POST",
+      body: { email: "attacker@example.org", password: "wrong" },
+      extraHeaders: { "X-Forwarded-For": "1.2.3.4" },
+    });
+    assert.equal(forged.status, 401);
   } finally {
     await api.close();
   }
