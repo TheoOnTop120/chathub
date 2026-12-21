@@ -150,22 +150,43 @@ function adminPublicUser(user) {
   };
 }
 
-function createRateLimiter(maximum = 10, trustedProxies = []) {
+export function createRateLimiter(maximum = 10, windowMs = 15 * 60 * 1000, trustedProxies = []) {
   const attempts = new Map();
-  const windowMs = 15 * 60 * 1000;
+
+  const cleanup = () => {
+    const now = Date.now();
+    for (const [key, entry] of attempts) {
+      if (now - entry.startedAt >= windowMs) {
+        attempts.delete(key);
+      }
+    }
+  };
+
+  // Nettoyage périodique des entrées expirées.
+  // unref() permet au processus Node de se terminer même si le timer est encore actif.
+  const cleanupTimer = setInterval(cleanup, windowMs);
+  if (typeof cleanupTimer.unref === "function") {
+    cleanupTimer.unref();
+  }
 
   return (request, identity) => {
     const ip = getClientIp(request, trustedProxies);
     const key = `${ip ?? "unknown"}:${identity}`;
     const now = Date.now();
+
     const current = attempts.get(key);
-    if (!current || now - current.startedAt >= windowMs) {
+    if (current && now - current.startedAt >= windowMs) {
+      attempts.delete(key);
+    }
+
+    const entry = attempts.get(key);
+    if (!entry) {
       attempts.set(key, { startedAt: now, count: 1 });
       return;
     }
-    current.count += 1;
-    if (current.count > maximum)
-      throw new HttpError(429, "Trop de tentatives. Réessayez plus tard.");
+
+    entry.count += 1;
+    if (entry.count > maximum) throw new HttpError(429, "Trop de tentatives. Réessayez plus tard.");
   };
 }
 
@@ -452,8 +473,14 @@ export function createApiServer({
   const configuredLimit = Number(process.env.AUTH_RATE_LIMIT_MAX ?? 10);
   const limitAuthAttempts = createRateLimiter(
     Number.isInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 10,
+    15 * 60 * 1000,
     trustedProxies,
   );
+  const limitPasswordChange = createRateLimiter(3, 15 * 60 * 1000, trustedProxies);
+  const limitAccountCreation = createRateLimiter(10, 15 * 60 * 1000, trustedProxies);
+  const limitPasswordReset = createRateLimiter(3, 15 * 60 * 1000, trustedProxies);
+  const limitMessageSend = createRateLimiter(30, 60 * 1000, trustedProxies);
+  const limitUserSearch = createRateLimiter(50, 60 * 1000, trustedProxies);
   const adminIdentity = adminEmail.trim().toLowerCase();
 
   function requireAdmin(request) {
@@ -533,6 +560,7 @@ export function createApiServer({
         const body = await readJson(request);
         const currentPassword = requirePassword(body.currentPassword);
         const newPassword = requirePassword(body.newPassword);
+        limitPasswordChange(request, user.id);
         if (newPassword.length < 12)
           throw new HttpError(400, "Le nouveau mot de passe doit contenir au moins 12 caractères.");
         if (!(await verifyPassword(currentPassword, user.password_hash)))
@@ -625,6 +653,7 @@ export function createApiServer({
         }
 
         if (method === "POST" && path === "/api/admin/users") {
+          limitAccountCreation(request);
           const { email, username, displayName } = validateNewAccount(await readJson(request));
           const temporaryPassword = generateTemporaryPassword();
           const id = randomUUID();
@@ -659,6 +688,7 @@ export function createApiServer({
           if (!target) throw new HttpError(404, "Utilisateur introuvable.");
 
           if (method === "POST" && userMatch[2] === "reset-password") {
+            limitPasswordReset(request, targetId);
             const temporaryPassword = generateTemporaryPassword();
             database
               .prepare("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?")
@@ -794,6 +824,7 @@ export function createApiServer({
       }
 
       if (method === "GET" && path === "/api/users") {
+        limitUserSearch(request, user.id);
         const query = (url.searchParams.get("q") ?? "").trim();
         if (query.length < 2) {
           send(response, 200, { users: [] });
@@ -875,6 +906,7 @@ export function createApiServer({
           return;
         }
         if (method === "POST") {
+          limitMessageSend(request, user.id);
           const body = await readJson(request);
           const text = requireString(body.text, "Message", 1, 5000);
           const replyTo =

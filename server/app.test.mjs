@@ -4,7 +4,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { bootstrapAdminUser, createApiServer, getClientIp, isTrustedProxy } from "./app.mjs";
+import {
+  bootstrapAdminUser,
+  createApiServer,
+  createRateLimiter,
+  getClientIp,
+  isTrustedProxy,
+} from "./app.mjs";
 import { openDatabase } from "./db.mjs";
 
 const ADMIN_EMAIL = "admin@chathub.test";
@@ -226,6 +232,134 @@ test("un changement de mot de passe échoué ne révoque aucune session", async 
   } finally {
     await api.close();
   }
+});
+
+test("le changement de mot de passe est limité à 3 tentatives par 15 minutes", async () => {
+  const api = await setup();
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const created = await api.createAccount(admin.cookie);
+    const login = await api.login(created.data.user.email, created.data.temporaryPassword);
+
+    // 3 tentatives échouées avec un mauvais mot de passe actuel.
+    for (let i = 0; i < 3; i++) {
+      const failed = await api.call("/api/auth/change-password", {
+        method: "POST",
+        cookie: login.cookie,
+        body: { currentPassword: "mauvais-mot-de-passe", newPassword: "un-nouveau-mdp-2026" },
+      });
+      assert.equal(failed.status, 401);
+    }
+
+    // 4ème tentative : 429 (seuil de 3 atteint).
+    const blocked = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: "mauvais-mot-de-passe", newPassword: "un-nouveau-mdp-2026" },
+    });
+    assert.equal(blocked.status, 429);
+  } finally {
+    await api.close();
+  }
+});
+
+test("le rate limiting isole les utilisateurs par adresse IP", async () => {
+  const api = await setup(["127.0.0.1"]);
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const created = await api.createAccount(admin.cookie);
+    const login = await api.login(created.data.user.email, created.data.temporaryPassword);
+
+    // Client 1 : 3 échecs derrière l'IP 10.0.0.1.
+    for (let i = 0; i < 3; i++) {
+      const failed = await api.call("/api/auth/change-password", {
+        method: "POST",
+        cookie: login.cookie,
+        body: { currentPassword: "mauvais-mot-de-passe", newPassword: "un-nouveau-mdp-2026" },
+        extraHeaders: { "X-Forwarded-For": "10.0.0.1" },
+      });
+      assert.equal(failed.status, 401);
+    }
+
+    // Client 1 bloqué (429).
+    const blocked = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: "mauvais-mot-de-passe", newPassword: "un-nouveau-mdp-2026" },
+      extraHeaders: { "X-Forwarded-For": "10.0.0.1" },
+    });
+    assert.equal(blocked.status, 429);
+
+    // Client 2 (IP différente) n'est pas bloqué : ses tentatives échouent avec 401, pas 429.
+    const notBlocked = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: "mauvais-mot-de-passe", newPassword: "un-nouveau-mdp-2026" },
+      extraHeaders: { "X-Forwarded-For": "10.0.0.2" },
+    });
+    assert.equal(notBlocked.status, 401);
+  } finally {
+    await api.close();
+  }
+});
+
+test("les tentatives échouées de changement de mot de passe sont comptabilisées", async () => {
+  const api = await setup();
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const created = await api.createAccount(admin.cookie);
+    const login = await api.login(created.data.user.email, created.data.temporaryPassword);
+
+    // 2 échecs : comptabilisés mais pas encore bloqués (seuil = 3).
+    for (let i = 0; i < 2; i++) {
+      const failed = await api.call("/api/auth/change-password", {
+        method: "POST",
+        cookie: login.cookie,
+        body: { currentPassword: "mauvais-mot-de-passe", newPassword: "un-nouveau-mdp-2026" },
+      });
+      assert.equal(failed.status, 401);
+    }
+
+    // 3ème échec : encore autorisé (count = 3, pas encore > 3).
+    const third = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: "mauvais-mot-de-passe", newPassword: "un-nouveau-mdp-2026" },
+    });
+    assert.equal(third.status, 401);
+
+    // 4ème tentative : 429 (seuil de 3 atteint).
+    const blocked = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: "mauvais-mot-de-passe", newPassword: "un-nouveau-mdp-2026" },
+    });
+    assert.equal(blocked.status, 429);
+  } finally {
+    await api.close();
+  }
+});
+
+test("createRateLimiter nettoie les entrées expirées", () => {
+  const limiter = createRateLimiter(1, 50, []);
+
+  const request = { socket: { remoteAddress: "1.2.3.4" }, headers: {} };
+
+  // 1ère appel : autorisé.
+  limiter(request, "identity");
+  // 2ème appel immédiat : 429 (count = 2 > 1).
+  assert.throws(() => limiter(request, "identity"), { status: 429 });
+
+  // Attendre l'expiration de la fenêtre (50 ms).
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      // 3ème appel après expiration : doit être autorisé (entrée nettoyée).
+      limiter(request, "identity");
+      // 4ème appel immédiat : 429 à nouveau.
+      assert.throws(() => limiter(request, "identity"), { status: 429 });
+      resolve();
+    }, 100);
+  });
 });
 
 test("users can update only supported profile fields", async () => {
