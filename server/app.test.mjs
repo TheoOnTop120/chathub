@@ -514,6 +514,40 @@ test("une requête mutative admin avec Origin non autorisé est rejetée (403)",
   }
 });
 
+test("l'en-tête Permissions-Policy est présent dans les réponses de l'API", async () => {
+  const api = await setup();
+  try {
+    const health = await api.call("/api/health", { origin: null });
+    const pp = health.headers.get("permissions-policy");
+    assert.ok(pp, "Permissions-Policy doit être présent");
+    assert.ok(pp.includes("camera=()"), "camera doit être désactivé");
+    assert.ok(pp.includes("microphone=()"), "microphone doit être désactivé");
+    assert.ok(pp.includes("geolocation=()"), "geolocation doit être désactivé");
+    assert.ok(pp.includes("payment=()"), "payment doit être désactivé");
+    assert.ok(pp.includes("usb=()"), "usb doit être désactivé");
+    assert.ok(pp.includes("bluetooth=()"), "bluetooth doit être désactivé");
+    assert.ok(pp.includes("magnetometer=()"), "magnetometer doit être désactivé");
+    assert.ok(pp.includes("gyroscope=()"), "gyroscope doit être désactivé");
+    assert.ok(pp.includes("accelerometer=()"), "accelerometer doit être désactivé");
+    assert.ok(pp.includes("ambient-light-sensor=()"), "ambient-light-sensor doit être désactivé");
+  } finally {
+    await api.close();
+  }
+});
+
+test("les en-têtes de sécurité existants restent présents", async () => {
+  const api = await setup();
+  try {
+    const health = await api.call("/api/health", { origin: null });
+    assert.equal(health.headers.get("cache-control"), "no-store");
+    assert.equal(health.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(health.headers.get("x-frame-options"), "DENY");
+    assert.equal(health.headers.get("referrer-policy"), "no-referrer");
+  } finally {
+    await api.close();
+  }
+});
+
 test("le rate limiting isole les utilisateurs par adresse IP", async () => {
   const api = await setup(["127.0.0.1"]);
   try {
