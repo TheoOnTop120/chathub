@@ -8,6 +8,7 @@ import {
   bootstrapAdminUser,
   createApiServer,
   createRateLimiter,
+  resetRateLimiters,
   getClientIp,
   isTrustedProxy,
 } from "./app.mjs";
@@ -1004,6 +1005,41 @@ test("rate limiting ignore X-Forwarded-For falsifié sans proxy de confiance", a
       extraHeaders: { "X-Forwarded-For": "1.2.3.4" },
     });
     assert.equal(forged.status, 401);
+  } finally {
+    await api.close();
+  }
+});
+
+test("resetRateLimiters réinitialise tous les compteurs de rate limiting", () => {
+  const limiter = createRateLimiter(1, 50, []);
+
+  const request = { socket: { remoteAddress: "1.2.3.4" }, headers: {} };
+
+  // 1ère appel : autorisé.
+  limiter(request, "identity");
+  // 2ème appel immédiat : 429 (count = 2 > 1).
+  assert.throws(() => limiter(request, "identity"), { status: 429 });
+
+  // Réinitialisation des compteurs.
+  resetRateLimiters();
+
+  // Après reset, le 1er appel est de nouveau autorisé.
+  limiter(request, "identity");
+  // 2ème appel immédiat : 429 à nouveau.
+  assert.throws(() => limiter(request, "identity"), { status: 429 });
+});
+
+test("l'endpoint de reset n'est pas accessible hors mode TEST_MODE", async () => {
+  const api = await setup();
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    // TEST_MODE n'est pas défini dans les tests API : l'endpoint n'existe pas.
+    // Même authentifié, la route retourne 404 car elle n'est pas enregistrée.
+    const response = await api.call("/__test__/reset-rate-limiter", {
+      method: "POST",
+      cookie: admin.cookie,
+    });
+    assert.equal(response.status, 404);
   } finally {
     await api.close();
   }

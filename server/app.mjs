@@ -159,6 +159,13 @@ function adminPublicUser(user) {
   };
 }
 
+/**
+ * Fonctions de réinitialisation des compteurs de rate limiting.
+ * Remplies par createRateLimiter à chaque création de limiteur.
+ * Utilisé par resetRateLimiters() (uniquement en mode test).
+ */
+const rateLimitResets = [];
+
 export function createRateLimiter(maximum = 10, windowMs = 15 * 60 * 1000, trustedProxies = []) {
   const attempts = new Map();
 
@@ -177,6 +184,11 @@ export function createRateLimiter(maximum = 10, windowMs = 15 * 60 * 1000, trust
   if (typeof cleanupTimer.unref === "function") {
     cleanupTimer.unref();
   }
+
+  const reset = () => {
+    attempts.clear();
+  };
+  rateLimitResets.push(reset);
 
   return (request, identity) => {
     const ip = getClientIp(request, trustedProxies);
@@ -197,6 +209,16 @@ export function createRateLimiter(maximum = 10, windowMs = 15 * 60 * 1000, trust
     entry.count += 1;
     if (entry.count > maximum) throw new HttpError(429, "Trop de tentatives. Réessayez plus tard.");
   };
+}
+
+/**
+ * Réinitialise tous les compteurs de rate limiting créés par createRateLimiter.
+ * Uniquement destiné à l'environnement de test (TEST_MODE).
+ */
+export function resetRateLimiters() {
+  for (const reset of rateLimitResets) {
+    reset();
+  }
 }
 
 /**

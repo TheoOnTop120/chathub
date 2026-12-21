@@ -1,10 +1,17 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:5173";
+const API_BASE_URL = "http://127.0.0.1:3099";
 const ADMIN = {
   email: "admin@chathub.test",
   password: "mot-de-passe-admin-de-test-2026",
 };
+
+// Réinitialise les compteurs de rate limiting avant chaque test pour garantir
+// l'isolation entre les tests desktop et mobile qui partagent le même serveur.
+test.beforeEach(async ({ request }) => {
+  await request.post(`${API_BASE_URL}/__test__/reset-rate-limiter`);
+});
 
 // Jeton CSRF stocké par contexte de navigateur, extrait des réponses de login.
 // Les tests E2E utilisent des appels API directs (context.request) qui contournent
