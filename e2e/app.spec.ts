@@ -1,3 +1,4 @@
+import process from "node:process";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:5173";
