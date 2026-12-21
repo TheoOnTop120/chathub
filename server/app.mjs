@@ -617,6 +617,16 @@ export function createApiServer({
         requireCsrf(database, request);
       }
 
+      // Protection Origin stricte pour les requêtes mutatives authentifiées.
+      // Une requête modifiant des données et utilisant un cookie de session
+      // doit impérativement fournir un en-tête Origin autorisé.
+      // Les requêtes de lecture conservent le comportement actuel (Origin optionnel).
+      if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+        if (!origin || !origins.has(origin)) {
+          throw new HttpError(403, "Origine requise ou non autorisée.");
+        }
+      }
+
       if (method === "POST" && path === "/api/auth/change-password") {
         const body = await readJson(request);
         const currentPassword = requirePassword(body.currentPassword);

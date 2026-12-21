@@ -414,6 +414,106 @@ test("une session révoquée rejette le jeton CSRF (401)", async () => {
   }
 });
 
+test("une requête mutative authentifiée sans Origin est rejetée (403)", async () => {
+  const api = await setup();
+  try {
+    const login = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    // Requête mutative authentifiée sans en-tête Origin.
+    const noOrigin = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      origin: null,
+      body: { currentPassword: ADMIN_PASSWORD, newPassword: "un-nouveau-mdp-2026-valide" },
+    });
+    assert.equal(noOrigin.status, 403);
+  } finally {
+    await api.close();
+  }
+});
+
+test("une requête mutative authentifiée avec Origin non autorisé est rejetée (403)", async () => {
+  const api = await setup();
+  try {
+    const login = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    const badOrigin = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      origin: "https://evil.example.org",
+      body: { currentPassword: ADMIN_PASSWORD, newPassword: "un-nouveau-mdp-2026-valide" },
+    });
+    assert.equal(badOrigin.status, 403);
+  } finally {
+    await api.close();
+  }
+});
+
+test("une requête mutative authentifiée avec Origin autorisé est acceptée (200)", async () => {
+  const api = await setup();
+  try {
+    const login = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    const goodOrigin = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      origin: ORIGIN,
+      body: { currentPassword: ADMIN_PASSWORD, newPassword: "un-nouveau-mdp-2026-valide" },
+    });
+    assert.equal(goodOrigin.status, 200);
+  } finally {
+    await api.close();
+  }
+});
+
+test("une requête de lecture authentifiée sans Origin est acceptée (200)", async () => {
+  const api = await setup();
+  try {
+    const login = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    // GET est exempté de la vérification stricte Origin.
+    const me = await api.call("/api/auth/me", { cookie: login.cookie, origin: null });
+    assert.equal(me.status, 200);
+  } finally {
+    await api.close();
+  }
+});
+
+test("une requête publique (login) sans Origin est acceptée (200)", async () => {
+  const api = await setup();
+  try {
+    const login = await api.call("/api/auth/login", {
+      method: "POST",
+      origin: null,
+      body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+    });
+    assert.equal(login.status, 200);
+  } finally {
+    await api.close();
+  }
+});
+
+test("une requête mutative admin avec Origin non autorisé est rejetée (403)", async () => {
+  const api = await setup();
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    const badOrigin = await api.call("/api/admin/users", {
+      method: "POST",
+      cookie: admin.cookie,
+      origin: "https://evil.example.org",
+      body: {
+        email: `user-${Math.random().toString(36).slice(2, 9)}@example.org`,
+        username: `user_${Math.random().toString(36).slice(2, 9)}`,
+        displayName: "Utilisateur test",
+      },
+    });
+    assert.equal(badOrigin.status, 403);
+  } finally {
+    await api.close();
+  }
+});
+
 test("le rate limiting isole les utilisateurs par adresse IP", async () => {
   const api = await setup(["127.0.0.1"]);
   try {
