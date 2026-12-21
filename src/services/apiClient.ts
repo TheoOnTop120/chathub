@@ -78,6 +78,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("Content-Type", "application/json");
   }
 
+  // Ajout du jeton CSRF pour les requêtes mutatives authentifiées.
+  // Le jeton est lu depuis le cookie csrf_token (accessible via JavaScript)
+  // et envoyé dans un header personnalisé pour éviter les requêtes forgées.
+  const method = (init.method ?? "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+    const csrfToken = getCsrfTokenCookie();
+    if (csrfToken) {
+      headers.set("X-CSRF-Token", csrfToken);
+    }
+  }
+
   const response = await fetch(`/api${path}`, {
     ...init,
     headers,
@@ -94,6 +105,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   return payload as T;
+}
+
+function getCsrfTokenCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const value = `; ${document.cookie}`;
+  const parts = value.split(`; csrf_token=`);
+  if (parts.length < 2) return null;
+  return parts.pop()?.split(";").shift() ?? null;
 }
 
 export const apiClient = {

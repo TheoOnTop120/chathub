@@ -79,5 +79,15 @@ export function openDatabase(filename = process.env.DATABASE_PATH ?? "./data/cha
     database.exec("ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0");
   }
 
+  const sessionColumns = new Set(
+    database
+      .prepare("PRAGMA table_info(sessions)")
+      .all()
+      .map((row) => row.name),
+  );
+  if (!sessionColumns.has("csrf_token")) {
+    database.exec("ALTER TABLE sessions ADD COLUMN csrf_token TEXT");
+  }
+
   return database;
 }

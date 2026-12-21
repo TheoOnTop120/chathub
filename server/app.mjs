@@ -48,9 +48,18 @@ function setSessionCookie(response, token, secure) {
 }
 
 function clearSessionCookie(response, secure) {
-  const attributes = [`${SESSION_COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
-  if (secure) attributes.push("Secure");
-  response.setHeader("Set-Cookie", attributes.join("; "));
+  const common = ["Path=/", "SameSite=Lax", "Max-Age=0"];
+  if (secure) common.push("Secure");
+  response.setHeader("Set-Cookie", [
+    `${SESSION_COOKIE}=; ${common.join("; ")}`,
+    `csrf_token=; ${common.join("; ")}`,
+  ]);
+}
+
+function setCsrfCookie(response, token, secure) {
+  const attrs = ["Path=/", "SameSite=Lax", `Max-Age=${SESSION_DURATION_SECONDS}`];
+  if (secure) attrs.push("Secure");
+  response.setHeader("Set-Cookie", [`csrf_token=${token}; ${attrs.join("; ")}`]);
 }
 
 function send(response, status, payload) {
@@ -320,14 +329,28 @@ async function verifyPassword(password, encodedHash) {
 
 function createSession(database, userId, response, secureCookie) {
   const token = randomBytes(32).toString("hex");
+  const csrfToken = randomBytes(32).toString("hex");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_DURATION_SECONDS * 1000).toISOString();
   database
     .prepare(
-      "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+      "INSERT INTO sessions (token_hash, user_id, expires_at, created_at, csrf_token) VALUES (?, ?, ?, ?, ?)",
     )
-    .run(sha256(token), userId, expiresAt, now.toISOString());
-  setSessionCookie(response, token, secureCookie);
+    .run(sha256(token), userId, expiresAt, now.toISOString(), csrfToken);
+
+  const sessionAttrs = ["Path=/", "SameSite=Lax", `Max-Age=${SESSION_DURATION_SECONDS}`];
+  const csrfAttrs = ["Path=/", "SameSite=Lax", `Max-Age=${SESSION_DURATION_SECONDS}`];
+  if (secureCookie) {
+    sessionAttrs.push("Secure");
+    csrfAttrs.push("Secure");
+  }
+  sessionAttrs.push("HttpOnly");
+
+  response.setHeader("Set-Cookie", [
+    `${SESSION_COOKIE}=${token}; ${sessionAttrs.join("; ")}`,
+    `csrf_token=${csrfToken}; ${csrfAttrs.join("; ")}`,
+  ]);
+  return csrfToken;
 }
 
 function currentUser(database, request) {
@@ -350,6 +373,33 @@ function requireUser(database, request) {
   const user = currentUser(database, request);
   if (!user) throw new HttpError(401, "Authentification requise.");
   return user;
+}
+
+function getCsrfTokenFromSession(database, request) {
+  const token = getCookie(request, SESSION_COOKIE);
+  if (!token || !/^[\da-f]{64}$/i.test(token)) return null;
+  const tokenHash = sha256(token);
+  const session = database
+    .prepare("SELECT csrf_token FROM sessions WHERE token_hash = ? AND expires_at > ?")
+    .get(tokenHash, isoNow());
+  if (!session) return null;
+  return session.csrf_token ?? null;
+}
+
+function safeEqual(a, b) {
+  const bufA = Buffer.from(a ?? "");
+  const bufB = Buffer.from(b ?? "");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+function requireCsrf(database, request) {
+  const expected = getCsrfTokenFromSession(database, request);
+  if (!expected) throw new HttpError(401, "Session invalide.");
+  const provided = request.headers["x-csrf-token"];
+  if (!provided || !safeEqual(provided, expected)) {
+    throw new HttpError(403, "Jeton CSRF invalide.");
+  }
 }
 
 function requireMembership(database, conversationId, userId) {
@@ -535,14 +585,19 @@ export function createApiServer({
         const valid = await verifyPassword(password, user?.password_hash);
         if (!valid || !user) throw new HttpError(401, "Adresse e-mail ou mot de passe incorrect.");
         if (!user.is_active) throw new HttpError(403, "Ce compte est désactivé.");
-        createSession(database, user.id, response, secureCookie);
-        send(response, 200, { user: publicUser(user) });
+        const csrfToken = createSession(database, user.id, response, secureCookie);
+        send(response, 200, { user: publicUser(user), csrfToken });
         return;
       }
 
       if (method === "POST" && path === "/api/auth/logout") {
         const token = getCookie(request, SESSION_COOKIE);
         if (token && /^[\da-f]{64}$/i.test(token)) {
+          const expectedCsrf = getCsrfTokenFromSession(database, request);
+          const providedCsrf = request.headers["x-csrf-token"];
+          if (!expectedCsrf || !providedCsrf || !safeEqual(providedCsrf, expectedCsrf)) {
+            throw new HttpError(403, "Jeton CSRF invalide.");
+          }
           database.prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token));
         }
         clearSessionCookie(response, secureCookie);
@@ -555,6 +610,12 @@ export function createApiServer({
       }
 
       const user = requireUser(database, request);
+
+      // Protection CSRF pour toutes les requêtes mutatives authentifiées.
+      // Les requêtes de lecture (GET, HEAD, OPTIONS) sont exemptées.
+      if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+        requireCsrf(database, request);
+      }
 
       if (method === "POST" && path === "/api/auth/change-password") {
         const body = await readJson(request);

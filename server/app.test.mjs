@@ -38,22 +38,44 @@ async function setup(trustedProxies = []) {
   assert.ok(address && typeof address !== "string");
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
-  const call = (path, { method = "GET", cookie, body, origin = ORIGIN, extraHeaders = {} } = {}) =>
-    fetch(`${baseUrl}${path}`, {
+  const csrfTokensBySession = new Map();
+
+  const call = (
+    path,
+    { method = "GET", cookie, body, origin = ORIGIN, extraHeaders = {} } = {},
+  ) => {
+    const headers = {
+      ...(origin ? { Origin: origin } : {}),
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    };
+    // Ajout automatique du jeton CSRF pour les requêtes mutatives.
+    // Le jeton est recherché par cookie de session pour gérer plusieurs sessions simultanées.
+    if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && cookie) {
+      const sessionCookie = cookie.split("=")[1];
+      const token = csrfTokensBySession.get(sessionCookie);
+      if (token) headers["X-CSRF-Token"] = token;
+    }
+    // Placé avant extraHeaders pour permettre aux tests de le surcharger.
+    return fetch(`${baseUrl}${path}`, {
       method,
       headers: {
-        ...(origin ? { Origin: origin } : {}),
-        ...(cookie ? { Cookie: cookie } : {}),
-        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...headers,
         ...extraHeaders,
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
+  };
 
   async function login(email, password) {
     const response = await call("/api/auth/login", { method: "POST", body: { email, password } });
     const cookie = response.headers.get("set-cookie")?.split(";")[0];
-    return { response, data: await response.json(), cookie };
+    const data = await response.json();
+    if (data.csrfToken && cookie) {
+      const sessionCookie = cookie.split("=")[1];
+      csrfTokensBySession.set(sessionCookie, data.csrfToken);
+    }
+    return { response, data, cookie };
   }
 
   async function createAccount(adminCookie, overrides = {}) {
@@ -258,6 +280,135 @@ test("le changement de mot de passe est limité à 3 tentatives par 15 minutes",
       body: { currentPassword: "mauvais-mot-de-passe", newPassword: "un-nouveau-mdp-2026" },
     });
     assert.equal(blocked.status, 429);
+  } finally {
+    await api.close();
+  }
+});
+
+test("une requête mutative sans jeton CSRF est rejetée (403)", async () => {
+  const api = await setup();
+  try {
+    const login = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    // Requête mutative avec le cookie de session mais sans header X-CSRF-Token valide.
+    // extraHeaders écrase le header CSRF automatique avec une chaîne vide.
+    const noCsrf = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: ADMIN_PASSWORD, newPassword: "un-nouveau-mdp-2026-valide" },
+      extraHeaders: { "X-CSRF-Token": "" },
+    });
+    assert.equal(noCsrf.status, 403);
+  } finally {
+    await api.close();
+  }
+});
+
+test("une requête mutative avec un jeton CSRF invalide est rejetée (403)", async () => {
+  const api = await setup();
+  try {
+    const login = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    const invalidCsrf = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: ADMIN_PASSWORD, newPassword: "un-nouveau-mdp-2026-valide" },
+      extraHeaders: { "X-CSRF-Token": "jeton-invalide" },
+    });
+    assert.equal(invalidCsrf.status, 403);
+  } finally {
+    await api.close();
+  }
+});
+
+test("une requête mutative avec un jeton CSRF valide est acceptée (200)", async () => {
+  const api = await setup();
+  try {
+    const login = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    // Le helper `call` ajoute automatiquement le jeton CSRF extrait du login.
+    const validCsrf = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: ADMIN_PASSWORD, newPassword: "un-nouveau-mdp-2026-valide" },
+    });
+    assert.equal(validCsrf.status, 200);
+  } finally {
+    await api.close();
+  }
+});
+
+test("une requête de lecture sans jeton CSRF est acceptée (200)", async () => {
+  const api = await setup();
+  try {
+    const login = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    // GET est exempté de CSRF, pas besoin de header X-CSRF-Token.
+    const me = await api.call("/api/auth/me", { cookie: login.cookie });
+    assert.equal(me.status, 200);
+  } finally {
+    await api.close();
+  }
+});
+
+test("la déconnexion requiert un jeton CSRF valide", async () => {
+  const api = await setup();
+  try {
+    const login = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    // Déconnexion sans CSRF : 403.
+    const noCsrf = await api.call("/api/auth/logout", {
+      method: "POST",
+      cookie: login.cookie,
+      extraHeaders: { "X-CSRF-Token": "" },
+    });
+    assert.equal(noCsrf.status, 403);
+
+    // Déconnexion avec CSRF invalide : 403.
+    const invalidCsrf = await api.call("/api/auth/logout", {
+      method: "POST",
+      cookie: login.cookie,
+      extraHeaders: { "X-CSRF-Token": "invalide" },
+    });
+    assert.equal(invalidCsrf.status, 403);
+
+    // Déconnexion avec CSRF valide : 200.
+    const ok = await api.call("/api/auth/logout", {
+      method: "POST",
+      cookie: login.cookie,
+    });
+    assert.equal(ok.status, 200);
+  } finally {
+    await api.close();
+  }
+});
+
+test("une session révoquée rejette le jeton CSRF (401)", async () => {
+  const api = await setup();
+  try {
+    const admin = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const created = await api.createAccount(admin.cookie);
+    const login = await api.login(created.data.user.email, created.data.temporaryPassword);
+
+    // Révoquer la session via un changement de mot de passe.
+    const changed = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: {
+        currentPassword: created.data.temporaryPassword,
+        newPassword: "un-nouveau-mdp-2026-apres-revocation",
+      },
+    });
+    assert.equal(changed.status, 200);
+
+    // L'ancien cookie de session et l'ancien jeton CSRF ne fonctionnent plus.
+    const rejected = await api.call("/api/auth/change-password", {
+      method: "POST",
+      cookie: login.cookie,
+      body: { currentPassword: "n-importe-quoi", newPassword: "encore-un-mdp" },
+      extraHeaders: { "X-CSRF-Token": "ancien-jeton" },
+    });
+    assert.equal(rejected.status, 401);
   } finally {
     await api.close();
   }
