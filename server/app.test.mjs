@@ -414,19 +414,20 @@ test("une session révoquée rejette le jeton CSRF (401)", async () => {
   }
 });
 
-test("une requête mutative authentifiée sans Origin est rejetée (403)", async () => {
+test("une requête mutative authentifiée sans Origin est acceptée (200 - même origine)", async () => {
   const api = await setup();
   try {
     const login = await api.login(ADMIN_EMAIL, ADMIN_PASSWORD);
 
-    // Requête mutative authentifiée sans en-tête Origin.
+    // Requête mutative authentifiée sans en-tête Origin : autorisée
+    // (requête de même origine, protégée par CSRF).
     const noOrigin = await api.call("/api/auth/change-password", {
       method: "POST",
       cookie: login.cookie,
       origin: null,
       body: { currentPassword: ADMIN_PASSWORD, newPassword: "un-nouveau-mdp-2026-valide" },
     });
-    assert.equal(noOrigin.status, 403);
+    assert.equal(noOrigin.status, 200);
   } finally {
     await api.close();
   }

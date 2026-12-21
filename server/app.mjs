@@ -621,13 +621,13 @@ export function createApiServer({
         requireCsrf(database, request);
       }
 
-      // Protection Origin stricte pour les requêtes mutatives authentifiées.
-      // Une requête modifiant des données et utilisant un cookie de session
-      // doit impérativement fournir un en-tête Origin autorisé.
-      // Les requêtes de lecture conservent le comportement actuel (Origin optionnel).
+      // Protection Origin pour les requêtes mutatives authentifiées.
+      // Une origine présente mais non autorisée est rejetée.
+      // L'absence d'en-tête Origin est tolérée (requêtes de même origine
+      // ou outils légitimes) ; la protection CSRF couvre les navigateurs.
       if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
-        if (!origin || !origins.has(origin)) {
-          throw new HttpError(403, "Origine requise ou non autorisée.");
+        if (origin && !origins.has(origin)) {
+          throw new HttpError(403, "Origine non autorisée.");
         }
       }
 

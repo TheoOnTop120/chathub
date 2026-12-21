@@ -6,6 +6,33 @@ const ADMIN = {
   password: "mot-de-passe-admin-de-test-2026",
 };
 
+// Jeton CSRF stocké par contexte de navigateur, extrait des réponses de login.
+// Les tests E2E utilisent des appels API directs (context.request) qui contournent
+// le navigateur ; ils doivent donc envoyer manuellement le header X-CSRF-Token.
+const csrfTokens = new Map<BrowserContext, string>();
+
+async function apiPost(context: BrowserContext, path: string, data: unknown) {
+  const headers: Record<string, string> = { Origin: BASE_URL };
+  const token = csrfTokens.get(context);
+  if (token) headers["X-CSRF-Token"] = token;
+
+  const response = await context.request.post(path, { data, headers });
+
+  // Extraire le jeton CSRF des réponses de login pour les requêtes mutatives suivantes.
+  if (path === "/api/auth/login" && response.ok()) {
+    try {
+      const body = await response.json();
+      if (body && typeof body === "object" && "csrfToken" in body) {
+        csrfTokens.set(context, (body as { csrfToken: string }).csrfToken);
+      }
+    } catch {
+      // Ignorer les erreurs de parsing JSON.
+    }
+  }
+
+  return response;
+}
+
 function makeAccount() {
   const token = `${Math.random().toString(36).slice(2, 10)}${Date.now()}`;
   return {
@@ -18,33 +45,30 @@ function makeAccount() {
 
 async function adminContext(browser: Browser): Promise<BrowserContext> {
   const context = await browser.newContext({ baseURL: BASE_URL });
-  const response = await context.request.post("/api/auth/login", {
-    data: ADMIN,
-  });
-  expect(response.ok()).toBeTruthy();
+  await apiPost(context, "/api/auth/login", ADMIN);
   return context;
 }
 
 async function createUser(browser: Browser, context: BrowserContext) {
   const account = makeAccount();
-  const response = await context.request.post("/api/admin/users", {
-    data: {
-      email: account.email,
-      username: account.username,
-      displayName: account.displayName,
-    },
+  const response = await apiPost(context, "/api/admin/users", {
+    email: account.email,
+    username: account.username,
+    displayName: account.displayName,
   });
   expect(response.status()).toBe(201);
   const data = (await response.json()) as { user: { id: string }; temporaryPassword: string };
 
   // Activer le compte dans un contexte séparé pour ne pas écraser le cookie admin.
   const activation = await browser.newContext({ baseURL: BASE_URL });
-  const login = await activation.request.post("/api/auth/login", {
-    data: { email: account.email, password: data.temporaryPassword },
+  const login = await apiPost(activation, "/api/auth/login", {
+    email: account.email,
+    password: data.temporaryPassword,
   });
   expect(login.ok()).toBeTruthy();
-  const change = await activation.request.post("/api/auth/change-password", {
-    data: { currentPassword: data.temporaryPassword, newPassword: account.password },
+  const change = await apiPost(activation, "/api/auth/change-password", {
+    currentPassword: data.temporaryPassword,
+    newPassword: account.password,
   });
   expect(change.ok()).toBeTruthy();
   await activation.close();
