@@ -1,234 +1,260 @@
 # ChatHub
 
-ChatHub est une application de messagerie en français, utilisable dans le navigateur et
-installable comme PWA. Version **0.4.0**.
+**Une messagerie privée, simple et maîtrisée.**
 
-## Stack
+ChatHub est une application PWA de messagerie personnelle avec conversations privées, gestion des contacts, administration des comptes et paramètres locaux. Elle repose sur React, une API Node.js et SQLite.
 
-- React 19 + TypeScript (mode strict) + Vite 8
-- API Node.js 22.13+ et SQLite (`node:sqlite`), sans dépendance npm supplémentaire
-- React Router 7 avec `BrowserRouter` (routes côté client)
-- `vite-plugin-pwa` / Workbox pour le manifeste et le service worker
-- Vitest + Testing Library pour les tests unitaires
-- Playwright (projets desktop et mobile) pour les tests end-to-end
-- ESLint + Prettier pour la qualité de code
+[Application](https://chathub.theoserver.duckdns.org) · [Fonctionnalités](#fonctionnalités) · [Démarrage](#démarrage) · [Déploiement](#déploiement)
 
-L'interface utilise l'API Node.js et SQLite de l'instance pour les comptes, les contacts,
-les conversations et les messages. Les préférences d'affichage sont conservées dans le
-navigateur. La création des comptes est réservée à l'administration; l'inscription publique
-n'est pas disponible.
+![Version](https://img.shields.io/badge/version-0.4.0-20CFCB?style=flat-square)
+![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-22+-43853D?style=flat-square&logo=node.js&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-Installable-5A0FC8?style=flat-square)
 
-## Identité visuelle
-
-Interface inspirée de l'identité Theo Server : thème sombre permanent, fond graphite, surfaces
-sobres et accent turquoise unique. La typographie Geist est auto-hébergée dans `public/fonts` :
-aucune police n'est chargée depuis un service externe.
+---
 
 ## Fonctionnalités
 
-- **Discussions** : conversations privées, messages persistants, édition et suppression des
-  messages envoyés, actualisation périodique et manuelle.
-- **Contacts** : recherche des comptes actifs et démarrage d'une conversation privée.
-- **Profil** : consultation du compte connecté et modification du nom affiché et de l'identifiant.
-- **Administration** : résumé, comptes, rôles, activation, réinitialisation des mots de passe,
-  conversations et modération des messages.
-- **Paramètres** : préférences d'affichage conservées localement.
-- **PWA** : installation sur l'appareil, ressources mises en cache et fonctionnement hors ligne
-  pour les ressources de l'interface; une connexion à l'API reste nécessaire pour les données.
+- **Discussions privées** avec historique persistant, édition et suppression des messages.
+- **Contacts** pour rechercher les comptes actifs et ouvrir une conversation.
+- **Profil** modifiable avec nom affiché et identifiant.
+- **Administration** pour gérer les comptes, les rôles, les mots de passe et les messages.
+- **Paramètres locaux** pour conserver les préférences d'affichage.
+- **PWA** installable sur ordinateur et mobile avec mise en cache des ressources.
+- **Sécurité** avec cookies protégés, protection CSRF, validation d'origine et limitation de débit.
 
-## Structure du projet
+> Les données nécessitent une connexion à l'API. Le mode hors ligne concerne l'interface mise en cache, pas l'accès aux conversations ou l'envoi de messages.
 
+## Architecture
+
+```text
+Navigateur / PWA
+       |
+       v
+Nginx Proxy Manager
+       |
+  +----+----+
+  |         |
+  v         v
+Interface   API
+React       Node.js
+TypeScript  SQLite
 ```
-src/
-  App.tsx                 # routeur et gestionnaire d'erreurs
-  main.tsx                # point d'entrée React
-  components/
-    layout/               # en-tête, pied de page et layout applicatif
-    settings/             # préférences et paramètres
-    ui/                   # Avatar, icônes, toggles, toasts, dialogue de confirmation
-    legal/                # pages Mentions légales et Confidentialité
-    ErrorBoundary.tsx
-  contexts/               # AppContext et ToastContext
-  data/                   # préférences et version de l'application
-  hooks/                  # useToast
-  pages/                  # accueil, connexion, discussions, contacts, profil, admin et paramètres
-  services/               # client API
-  styles/global.css       # l'unique feuille de style (sombre, un accent, zéro dégradé)
-  test/                   # setup.ts (mocks Vitest)
-  types/                  # types partagés
-e2e/                      # specs Playwright
-docker/                   # configuration Nginx du conteneur
-Dockerfile                # image de production
-                             # licences des dépendances dans ce README
-.github/workflows/ci.yml  # intégration continue
-public/                   # polices, icônes et manifeste PWA
-dev-dist/                 # artefacts PWA générés en développement
-dist/                     # build de production (généré)
+
+| Couche | Technologie |
+| --- | --- |
+| Interface | React 19, TypeScript, React Router 7 |
+| Build | Vite 8 |
+| API | Node.js 22+ |
+| Données | SQLite via `node:sqlite` |
+| PWA | Workbox et `vite-plugin-pwa` |
+| Tests | Vitest, Testing Library, Playwright |
+| Qualité | ESLint, Prettier |
+| Déploiement | Docker, Nginx |
+
+## Structure
+
+```text
+.
+├── src/
+│   ├── components/     # Interface et composants réutilisables
+│   ├── contexts/       # Contextes applicatifs
+│   ├── data/           # Préférences et données locales
+│   ├── pages/          # Pages principales
+│   ├── services/       # Client API
+│   └── styles/         # Styles globaux
+├── server/             # API Node.js, base de données et tests
+├── e2e/                # Tests Playwright
+├── docker/             # Configuration Nginx
+├── docs/               # Documentation technique
+└── public/             # Config runtime, polices et icônes PWA
+```
+
+## Démarrage
+
+### Prérequis
+
+- Node.js 22.13 ou supérieur
+- npm
+- Chromium pour les tests Playwright
+
+### Installation
+
+```bash
+git clone <URL_DU_DEPOT>
+cd talk-chat
+npm ci
+```
+
+### Développement
+
+Dans deux terminaux :
+
+```bash
+# Interface sur http://localhost:5173
+npm run dev
+```
+
+```bash
+# API sur http://127.0.0.1:3002
+npm run api
+```
+
+Pour relancer automatiquement l'API lors des modifications :
+
+```bash
+npm run api:watch
+```
+
+### Configuration locale
+
+Le serveur API accepte notamment ces variables :
+
+| Variable | Défaut | Rôle |
+| --- | --- | --- |
+| `HOST` | `127.0.0.1` | Adresse d'écoute |
+| `PORT` | `3002` | Port HTTP |
+| `DATABASE_PATH` | `./data/chathub.sqlite` | Fichier SQLite |
+| `CORS_ORIGINS` | `http://localhost:5173` | Origines autorisées |
+| `COOKIE_SECURE` | `false` | Active les cookies sécurisés |
+| `ADMIN_EMAIL` | — | Compte administrateur initial |
+| `ADMIN_PASSWORD` | — | Mot de passe administrateur initial |
+| `TRUSTED_PROXY_IPS` | — | Adresses IP des proxies de confiance |
+
+Exemple optionnel dans `.env` :
+
+```dotenv
+HOST=127.0.0.1
+PORT=3002
+CORS_ORIGINS=http://localhost:5173
+COOKIE_SECURE=false
+DATABASE_PATH=./data/chathub.sqlite
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=change-me
 ```
 
 ## Commandes
 
-```bash
-npm ci                   # installer exactement les dépendances du lockfile
-npm run dev              # serveur de développement (http://localhost:5173)
-npm run api              # API Node (http://127.0.0.1:3002)
-npm run api:watch        # API avec redémarrage automatique
-npm run test:api         # tests d'intégration de l'API (Node 22.13+)
-npm run build            # vérification TypeScript puis build de production
-npm run preview          # prévisualiser le build localement
-npm run lint             # ESLint
-npm run format           # Prettier : formatage en place
-npm run format:check     # Prettier : vérification sans modification
-npm test                 # tests unitaires Vitest
-npm run test:watch       # Vitest en mode watch
-npm run test:e2e         # tests Playwright (desktop + mobile)
-```
+| Commande | Description |
+| --- | --- |
+| `npm ci` | Installe exactement les dépendances verrouillées |
+| `npm run dev` | Lance l'interface Vite |
+| `npm run api` | Lance l'API |
+| `npm run api:watch` | Lance l'API avec rechargement automatique |
+| `npm run build` | Vérifie TypeScript et construit la production |
+| `npm run preview` | Prévisualise le build |
+| `npm test` | Lance les tests unitaires |
+| `npm run test:api` | Lance les tests d'intégration de l'API |
+| `npm run test:e2e` | Lance les tests Playwright |
+| `npm run lint` | Analyse le code avec ESLint |
+| `npm run format` | Formate les fichiers avec Prettier |
+| `npm run format:check` | Vérifie le formatage |
 
-Avant les tests E2E en local, installer le navigateur :
+### Préparer Playwright
 
 ```bash
 npx playwright install --with-deps chromium
 ```
 
-`PLAYWRIGHT_BASE_URL` permet de cibler une autre URL (par défaut `http://localhost:5173`).
-Le serveur de test est réutilisé s'il tourne déjà.
+`PLAYWRIGHT_BASE_URL` permet de choisir l'adresse testée. Par défaut : `http://localhost:5173`.
 
-## Préférences locales
+## Qualité
 
-La clé `chathub-preferences` conserve uniquement les préférences d'affichage. Comptes,
-conversations et messages sont lus et modifiés via l'API. À l'ouverture d'une page authentifiée,
-les anciennes clés de démonstration (`chathub-state`, `chathub-groups`, `chathub-privacy`) sont
-supprimées.
+La CI vérifie automatiquement :
 
-## PWA
+1. Installation exacte avec `npm ci`.
+2. Analyse ESLint.
+3. Vérification Prettier.
+4. Tests unitaires Vitest.
+5. Tests d'intégration de l'API.
+6. Tests end-to-end Playwright sur Chromium.
+7. Build TypeScript et Vite.
 
-Le manifeste (`name: ChatHub`, `lang: fr`, `display: standalone`) et les icônes sont générés par
-`vite-plugin-pwa`. Le service worker utilise `registerType: "autoUpdate"` : une nouvelle version
-prend le relais dès qu'elle est détectée. Les polices, icônes, scripts, styles et la page HTML
-sont précachés pour un fonctionnement hors ligne après la première visite.
+La branche `main` représente la version stable, tandis que `develop` accueille les évolutions. La CI contrôle le dépôt mais ne publie pas automatiquement.
 
-- En développement, les artefacts PWA sont écrits dans `dev-dist/` (répertoire ignoré par Git).
-- En production, ils sont générés dans `dist/`.
-- L'installation se fait via le menu du navigateur (« Installer l'application ») et nécessite
-  HTTPS ou `localhost`.
+## Déploiement
 
-## Déploiement Docker sur le serveur Theo
+ChatHub est conçu pour être servi derrière un reverse proxy HTTPS.
 
-Le domaine public **https://chathub.theoserver.duckdns.org** est servi par Nginx Proxy Manager, qui
-termine le TLS et reverse-proxy les requêtes vers les conteneurs `chathub-web` (interface) et
-`chathub-api` (API Node/SQLite) sur le réseau `nginx-proxy-manager_default`. Aucun déploiement n'est
-effectué par les commandes de développement ou de test décrites ici.
+- Application publique : https://chathub.theoserver.duckdns.org
+- Interface : conteneur Nginx `chathub-web`
+- API : conteneur Node.js `chathub-api`
+- Stockage : fichier SQLite persistant
+- TLS : Nginx Proxy Manager
 
-- Le `Dockerfile` construit l'application (`npm ci`, `npm run build`) puis la sert avec Nginx
-  alpine. Le service worker PWA est généré pendant le build.
-- Le conteneur `chathub-web` n'expose **aucun port sur l'hôte** : il est uniquement accessible
-  depuis le réseau Docker `nginx-proxy-manager_default`, avec l'alias `chathub-web`.
-- Nginx Proxy Manager termine TLS avec le certificat wildcard `*.theoserver.duckdns.org`, force
-  le HTTPS (301) et applique HSTS. La configuration est ajoutée dans
-  `/data/nginx/custom/http.conf` du conteneur `nginx-proxy-manager` (une sauvegarde
-  `http.conf.bak-chathub` est conservée).
-- Les en-têtes `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` et
-  `Permissions-Policy` sont ajoutés par Nginx dans le conteneur.
-- Le système de fichiers du conteneur est en lecture seule, avec uniquement les répertoires
-  temporaires Nginx en `tmpfs` et les capacités minimales (`CHOWN`, `SETUID`, `SETGID`).
+Le reverse proxy transmet les requêtes `/api/` vers l'API et sert les ressources de l'application sur le reste des routes.
 
-Dossier de déploiement : `/home/theo7/chathub` (fichier `docker-compose.yml` et dossier `config`).
+### Production
+
+Depuis le serveur de déploiement :
 
 ```bash
 cd /home/theo7/chathub
-docker compose up -d --build     # construire l'image et (re)démarrer le service
-docker compose logs -f web       # journaux
-docker compose ps                # état et healthcheck
+docker compose up -d --build
+docker compose logs -f web
+docker compose ps
 ```
 
-Toute modification du code source est publiée en reconstruisant l'image. Les informations légales
-sont lues au runtime depuis `/config.json` : éditer `/home/theo7/chathub/config/config.json`
-suffit, sans rebuild.
+Avant publication, vérifier notamment :
 
-L'API doit écouter sur `127.0.0.1`, avec `COOKIE_SECURE=true`, une origine autorisée dans
-`CORS_ORIGINS` et un proxy `/api/` dédié. Vérifier l'authentification et les accès admin après
-configuration, avant toute publication.
+- `COOKIE_SECURE=true` avec HTTPS.
+- `CORS_ORIGINS` limité aux origines autorisées.
+- `TRUSTED_PROXY_IPS` configuré si nécessaire.
+- `DATABASE_PATH` associé à un volume persistant.
+- Sauvegarde et restauration de SQLite.
+- Authentification et accès administrateur.
 
-La CI (`.github/workflows/ci.yml`) s'exécute sur chaque `push` et `pull_request` : `npm ci`,
-lint, vérification Prettier, tests unitaires et API, installation de Chromium, tests E2E puis
-build. `main` est la branche stable et `develop` la branche de développement ; la CI ne déploie
-rien automatiquement.
+La documentation sur les en-têtes HTTP est disponible dans [docs/security-headers.md](docs/security-headers.md). La procédure SQLite se trouve dans [docs/sqlite-backup-restore.md](docs/sqlite-backup-restore.md).
 
-## Informations légales
+## Sécurité
 
-Les pages « Mentions légales » et « Confidentialité » sont accessibles depuis le pied de page.
-Leurs contenus sont renseignés dans `config/config.json` (déploiement) ou `public/config.json`
-(développement). Les informations sur les composants tiers sont regroupées dans ce README,
-et la licence des polices Geist dans `public/fonts/LICENSE-Geist.txt`.
+- Sessions authentifiées via cookie protégé.
+- Protection CSRF sur les opérations d'écriture.
+- Vérification de l'origine lorsqu'un en-tête `Origin` est fourni.
+- Limitation du débit sur les opérations sensibles.
+- Révocation de sessions lors des changements sensibles.
+- En-têtes HTTP de sécurité.
+- API séparée de l'interface.
+- Dépendances vérifiées avec `npm audit`.
 
-## Fonctionnement et limites
+## PWA
 
-- Les conversations prises en charge sont privées et à deux participants; les groupes et les
-  notifications ne sont pas proposés faute d'API backend correspondante.
-- La recherche porte sur les comptes actifs. L'inscription publique n'est pas disponible; un
-  administrateur crée les comptes.
-- Les messages sont actualisés périodiquement lorsque la discussion est visible, sans diffusion
-  temps réel.
-- Les préférences d'affichage restent locales. Les données de compte et les conversations sont
-  gérées par l'API et stockées dans SQLite.
+Après une première visite, les ressources mises en cache peuvent rester disponibles hors ligne : page HTML, JavaScript, CSS, polices et icônes.
 
-## Accessibilité et limites connues
+L'installation nécessite HTTPS ou `localhost`. Le service worker utilise une mise à jour automatique.
 
-- Chaque page possède un `h1`, un titre de document adapté à la route et un lien d'évitement
-  vers le contenu.
-- Les contrôles sont navigables au clavier ; les boutons à base d'emoji portent un `aria-label`
-  et les dialogues de confirmation se ferment avec Échap en restaurant le focus.
-- Les rôles ARIA (`dialog`, `menu`, `switch`, `radiogroup`, `log`, `separator`) sont utilisés pour
-  les composants interactifs ; le réglage « Animations » permet de réduire les transitions.
-- Limites : pas de diffusion temps réel, pas de chiffrement applicatif des messages et accès aux
-  données indisponible hors connexion à l'API. La PWA nécessite HTTPS ou `localhost`.
+## Accessibilité
 
-## Composants tiers
+- Navigation avec lien d'évitement.
+- Hiérarchie de titres cohérente.
+- Titres de document adaptés aux routes.
+- Contrôles accessibles au clavier.
+- Dialogues compatibles avec Échap et restauration du focus.
+- Réduction des animations selon les préférences système.
 
-ChatHub utilise les composants directs suivants. Leurs licences sont conservées dans les
-paquets installés (`node_modules/<paquet>/LICENSE`) et dans les dépôts officiels.
+## Limites actuelles
 
-| Composant                   | Version | Licence    | Référence                                            |
-| --------------------------- | ------: | ---------- | ---------------------------------------------------- |
-| @eslint/js                  |  9.39.5 | MIT        | https://eslint.org                                   |
-| @playwright/test            |  1.65.1 | Apache-2.0 | https://playwright.dev                               |
-| @testing-library/jest-dom   |   8.0.0 | MIT        | https://github.com/testing-library/jest-dom          |
-| @types/node                 | 26.6.11 | MIT        | https://github.com/DefinitelyTyped/DefinitelyTyped   |
-| @types/react                |  19.3.3 | MIT        | https://github.com/DefinitelyTyped/DefinitelyTyped   |
-| @types/react-dom            |  19.3.0 | MIT        | https://github.com/DefinitelyTyped/DefinitelyTyped   |
-| @vitejs/plugin-react        |   6.3.0 | MIT        | https://github.com/vitejs/vite-plugin-react          |
-| eslint                      |  9.39.5 | MIT        | https://eslint.org                                   |
-| eslint-config-prettier      |  10.1.9 | MIT        | https://github.com/prettier/eslint-config-prettier   |
-| eslint-plugin-jsx-a11y      |  6.10.2 | MIT        | https://github.com/jsx-eslint/eslint-plugin-jsx-a11y |
-| eslint-plugin-react         |  7.37.5 | MIT        | https://github.com/jsx-eslint/eslint-plugin-react    |
-| eslint-plugin-react-hooks   |   7.1.1 | MIT        | https://react.dev                                    |
-| eslint-plugin-react-refresh |  0.4.26 | MIT        | https://github.com/ReactTraining/react-refresh       |
-| globals                     | 17.14.0 | MIT        | https://github.com/sindresorhus/globals              |
-| jsdom                       |  31.0.1 | MIT        | https://github.com/jsdom/jsdom                       |
-| prettier                    |  3.10.1 | MIT        | https://prettier.io                                  |
-| react                       |  19.3.1 | MIT        | https://react.dev                                    |
-| react-dom                   |  19.3.1 | MIT        | https://react.dev                                    |
-| react-router-dom            |  7.18.7 | MIT        | https://github.com/remix-run/react-router            |
-| typescript                  |   6.0.3 | Apache-2.0 | https://www.typescriptlang.org                       |
-| typescript-eslint           |  8.74.0 | MIT        | https://typescript-eslint.io                         |
-| vite                        |   8.4.0 | MIT        | https://vite.dev                                     |
-| vite-plugin-pwa             |   2.0.0 | MIT        | https://github.com/vite-pwa/vite-plugin-pwa          |
-| vitest                      |   5.1.2 | MIT        | https://vitest.dev                                   |
+- Conversations limitées à deux participants.
+- Inscription publique désactivée.
+- Aucun système de notifications push.
+- Aucun échange temps réel par WebSocket.
+- Actualisation périodique des discussions.
+- Aucun chiffrement applicatif des messages.
+- Les données ne sont pas consultables hors ligne.
 
-### Polices de caractères
+## Mentions légales et confidentialité
 
-Les fichiers Geist dans `public/fonts/` sont distribués sous **SIL Open Font License 1.1**.
-Le texte intégral est conservé dans `public/fonts/LICENSE-Geist.txt` et doit accompagner toute
-redistribution de ces polices. Aucune police n'est chargée depuis un service externe.
+Les pages correspondantes sont alimentées par `public/config.json` en développement et par `config/config.json` en production.
 
-### Licences transitives
-
-Les dépendances transitives conservent leurs propres licences dans l'arbre `node_modules`.
-Aucune bibliothèque à licence copyleft forte n'est utilisée dans l'application servie : les
-outils de développement (ESLint, Vitest, Playwright) ne sont pas embarqués dans l'image Docker.
+La police Geist est distribuée sous licence SIL Open Font License 1.1. Le texte de licence est conservé dans [public/fonts/LICENSE-Geist.txt](public/fonts/LICENSE-Geist.txt).
 
 ## Navigateurs
 
-Dernières versions de Chromium/Chrome, Edge, Firefox et Safari. Les tests automatisés
-Playwright ciblent Chromium, en viewport desktop et mobile (Pixel 5). Le programme
-d'installation PWA dépend des capacités du navigateur et du système.
+ChatHub vise les versions récentes de Chrome, Edge, Firefox et Safari. Les tests Playwright utilisent Chromium, notamment avec une configuration mobile Pixel 5.
+
+La disponibilité de l'installation PWA dépend du navigateur et du système d'exploitation.
+
+---
+
+Développé et hébergé sur Theo Server · [Ouvrir ChatHub](https://chathub.theoserver.duckdns.org)
