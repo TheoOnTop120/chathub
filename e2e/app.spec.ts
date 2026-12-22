@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import process from "node:process";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
