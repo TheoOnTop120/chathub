@@ -103,9 +103,10 @@ test.describe("accueil", () => {
   test("propose un lien d'évitement accessible", async ({ page }) => {
     await page.goto("/");
     const skip = page.getByRole("link", { name: "Aller au contenu" });
-    await expect(skip).toBeVisible();
+    await expect(skip).toBeAttached();
     await skip.focus();
     await expect(skip).toBeFocused();
+    await expect(skip).toBeVisible();
   });
 });
 
